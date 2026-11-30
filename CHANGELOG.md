@@ -6,6 +6,10 @@ All notable changes to LumaDuo are recorded here.
 
 ### Fixed
 
+- The full `nonRoot` and `root` debug variants build again: their flavor
+  manifests now declare `tools:replace="android:label"`, because the main
+  manifest sets `@string/app_label` and the merger rejected the duplicate
+  application label.
 - Declare `android:label="@string/app_label"` on the `<application>` element.
   Launchers that read the application label instead of the activity alias no
   longer fall back to the package name and now show **LumaDuo**.
