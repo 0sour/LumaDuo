@@ -76,6 +76,7 @@ import com.sour.lumaduo.LimeLog
 import com.sour.lumaduo.BuildConfig
 import com.sour.lumaduo.PcView
 import com.sour.lumaduo.R
+import com.sour.lumaduo.duo.stream.NetworkProbe
 import com.sour.lumaduo.nvstream.http.ComputerDetails
 import com.sour.lumaduo.nvstream.http.NvApp
 import com.sour.lumaduo.nvstream.http.PairingManager
@@ -93,8 +94,10 @@ import com.sour.lumaduo.ui.shell.DuoTopContext
 import com.sour.lumaduo.utils.AppSettingsManager
 import com.sour.lumaduo.utils.ConfigurationSyncScheduler
 import com.sour.lumaduo.utils.ServerHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Production dual-screen entry point.
@@ -551,7 +554,20 @@ class DuoMainActivity : ComponentActivity(), DuoShellHost {
                     if (!opened) notice("没有可用的浏览器")
                 }
             }
-            DuoHostAction.NETWORK_TEST -> notice("网络测试在连接页/主机详情接入（M3）")
+            DuoHostAction.NETWORK_TEST -> {
+                val address = host.activeAddress?.address
+                    ?: host.availableAddresses.firstOrNull()?.address
+                if (address.isNullOrBlank()) {
+                    notice("主机没有可用地址")
+                } else {
+                    val target = address
+                    notice("网络测试中…")
+                    lifecycleScope.launch {
+                        val result = withContext(Dispatchers.IO) { NetworkProbe.probe(target) }
+                        notice("${result.label} · ${result.detail}")
+                    }
+                }
+            }
             DuoHostAction.UNLOCK -> notice("主机自动解锁在串流工具页的“解锁”中使用")
             else -> Unit
         }
@@ -644,8 +660,20 @@ class DuoMainActivity : ComponentActivity(), DuoShellHost {
             return
         }
         val icon = hostRepository.appIcons.value[app.appId]
-        val requested = ShortcutHelper(this).createPinnedGameShortcut(host, app, icon)
-        notice(if (requested) "已请求创建桌面快捷方式" else "当前启动器不支持固定快捷方式")
+        val helper = ShortcutHelper(this)
+        val requested = helper.createPinnedGameShortcut(host, app, icon)
+        if (requested) {
+            notice("已请求创建桌面快捷方式")
+        } else {
+            val added = helper.addDynamicGameShortcut(host, app, icon)
+            notice(
+                if (added) {
+                    "当前启动器不支持固定到桌面；已加入应用长按快捷方式"
+                } else {
+                    "当前启动器不支持创建快捷方式"
+                },
+            )
+        }
     }
 
     override fun startStopEasyTier() {

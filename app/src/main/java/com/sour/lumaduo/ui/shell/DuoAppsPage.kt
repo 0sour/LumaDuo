@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,15 +76,20 @@ fun DuoAppsPage(
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(apps.size) {
-        if (apps.isEmpty()) {
-            selectedIndex = 0
-        } else {
-            selectedIndex = selectedIndex.coerceIn(0, apps.lastIndex)
-        }
+    var kindFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val kinds = remember(apps) {
+        apps.mapNotNull { it.fsKind }.distinct().sortedBy { appKindOrder(it) }
     }
-    LaunchedEffect(searchQuery) { selectedIndex = 0 }
-    val selected = apps.getOrNull(selectedIndex.coerceIn(0, (apps.size - 1).coerceAtLeast(0)))
+    LaunchedEffect(kinds) {
+        if (kindFilter != null && kindFilter !in kinds) kindFilter = null
+    }
+    val filtered = remember(apps, kindFilter) {
+        if (kindFilter == null) apps else apps.filter { it.fsKind == kindFilter }
+    }
+    LaunchedEffect(filtered.size, kindFilter, searchQuery) {
+        selectedIndex = if (filtered.isEmpty()) 0 else selectedIndex.coerceIn(0, filtered.lastIndex)
+    }
+    val selected = filtered.getOrNull(selectedIndex.coerceIn(0, (filtered.size - 1).coerceAtLeast(0)))
     LaunchedEffect(selected?.appId) {
         onSelectionChanged(selected)
     }
@@ -97,12 +104,17 @@ fun DuoAppsPage(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             DuoSectionHeader(
-                "${host?.name ?: "应用"} · ${if (searchQuery.isBlank()) "全部应用" else "搜索结果"}",
+                "${host?.name ?: "应用"} · ${
+                    when {
+                        searchQuery.isNotBlank() -> "搜索结果"
+                        else -> kindFilter?.let { appKindLabel(it) } ?: "全部应用"
+                    }
+                }",
                 when {
                     loading -> "读取中"
                     error != null -> "读取失败"
-                    searchQuery.isNotBlank() -> "${apps.size} 个 · 查询“$searchQuery”"
-                    else -> "${apps.size} 个 · 实时"
+                    searchQuery.isNotBlank() -> "${filtered.size} 个 · 查询“$searchQuery”"
+                    else -> "${filtered.size} 个 · 实时"
                 },
             )
             Spacer(Modifier.height(5.dp))
@@ -118,6 +130,30 @@ fun DuoAppsPage(
                         onClick = onClearSearch,
                         modifier = Modifier.width(96.dp).height(34.dp),
                     )
+                }
+            }
+            if (kinds.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    DuoTextButton(
+                        "全部",
+                        onClick = { kindFilter = null },
+                        accent = kindFilter == null,
+                        modifier = Modifier.height(30.dp),
+                    )
+                    kinds.forEach { kind ->
+                        DuoTextButton(
+                            appKindLabel(kind),
+                            onClick = { kindFilter = kind },
+                            accent = kindFilter == kind,
+                            modifier = Modifier.height(30.dp),
+                        )
+                    }
                 }
             }
             if (hosts.size > 1) {
@@ -142,9 +178,17 @@ fun DuoAppsPage(
                 host == null -> DuoEmpty("先在主机页选择一台主机", "应用列表来自当前主机", Modifier.weight(1f))
                 loading -> DuoEmpty("正在读取主机应用列表…", modifier = Modifier.weight(1f))
                 error != null -> DuoEmpty("读取失败：$error", "检查主机在线状态后重试", Modifier.weight(1f))
-                apps.isEmpty() -> DuoEmpty(
-                    if (searchQuery.isBlank()) "主机没有可启动的应用" else "没有匹配的应用",
-                    if (searchQuery.isBlank()) "在 PC 上启动一个游戏或桌面" else "清除搜索或换一个关键词",
+                filtered.isEmpty() -> DuoEmpty(
+                    when {
+                        searchQuery.isNotBlank() -> "没有匹配的应用"
+                        kindFilter != null -> "该分类没有应用"
+                        else -> "主机没有可启动的应用"
+                    },
+                    when {
+                        searchQuery.isNotBlank() -> "清除搜索或换一个关键词"
+                        kindFilter != null -> "切换到“全部”查看其他应用"
+                        else -> "在 PC 上启动一个游戏或桌面"
+                    },
                     Modifier.weight(1f),
                 )
                 else -> {
@@ -157,7 +201,7 @@ fun DuoAppsPage(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        itemsIndexed(apps, key = { _, app -> app.appId }) { index, app ->
+                        itemsIndexed(filtered, key = { _, app -> app.appId }) { index, app ->
                             DuoAppCard(
                                 app = app,
                                 icon = icons[app.appId],
@@ -370,6 +414,22 @@ private fun formatLastPlayed(epochSeconds: Long): String {
         minutes < 43_200L -> "${minutes / 1440L} 天前"
         else -> "较早"
     }
+}
+
+private fun appKindLabel(kind: String): String = when (kind) {
+    "game" -> "游戏"
+    "bigscreen" -> "大屏"
+    "desktop" -> "桌面"
+    "tool" -> "工具"
+    else -> kind
+}
+
+private fun appKindOrder(kind: String): Int = when (kind) {
+    "game" -> 0
+    "bigscreen" -> 1
+    "desktop" -> 2
+    "tool" -> 3
+    else -> 4
 }
 
 private val duoAppColors = listOf(

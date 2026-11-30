@@ -1,6 +1,6 @@
 # LumaDuo 文档索引
 
-> 最后更新：2026-11-24 · 当前阶段：双屏 RP Duo 主链路、Phase A/B/C/D1、Foundation Fs* v1（主机/应用事实、生成封面、16:9 hero）和 V+ #865 输入释放已跑通；duo release **16.50 MB**（未签名），正式包名 `com.sour.lumaduo`。下一阶段按 ROADMAP 的 v0.2（稳定性）→ v0.3（产品打磨）→ v1.0（工程/发布）推进；单屏/PiP 按 D-043 延期。
+> 最后更新：2026-11-30 · 当前阶段：双屏 RP Duo 主链路、Phase A/B/C/D1、Foundation Fs* v1（主机/应用事实、生成封面、16:9 hero）和 V+ #865 输入释放已跑通；应用搜索/分类、快捷方式回退、控制器诊断与工程回归完成；duo release **16.44 MB**（未签名），正式包名 `com.sour.lumaduo`。首个公开版只剩签名、真机门与发布操作，见 RELEASING.md；单屏/PiP 按 D-043 延期。
 > 源码在本仓库；真机数据与未验证项见 TESTING.md，不用构建结果替代设备验收。
 
 本目录是 LumaDuo 的设计与开发基线。代码已开始：M1 包名/品牌化、M2a 主题/壳层、M2b 真实数据、M3 UI v0.3 与真实串流控制台已落地；单屏代码保留但按 D-043 延期，不作为当前验收目标。
@@ -40,6 +40,7 @@
 21. [TESTING.md](TESTING.md) — 测试策略与设备验收
 22. [LEGAL.md](LEGAL.md) / [../NOTICE](../NOTICE) — 许可证与来源
 23. [../SECURITY.md](../SECURITY.md) — 敏感数据、状态页/主机数据与权限边界
+24. [RELEASING.md](RELEASING.md) — 首个可发布版的构建、签名、真机门槛与检查清单
 
 ## 文档状态
 
@@ -54,9 +55,10 @@
 | HTML 原型 | 可点击 v0.3；状态默认、工具态、内联 A1 图标、主机详情/添加/配对、远程配置、7 类设置 |
 | STATUS-AND-PLAN | v0.1；2026-11-21 现状、P0/P1/P2 规划；单屏/PiP 延期（D-043） |
 | STREAM-CONSOLE | v0.2；`Game` 托管 Presentation、状态桥、`StreamSessionController` 边界、直通/本地焦点、60% 单屏面板（保留但延期验收） |
-| MINIMAL-EDITION | v0.3；duo flavor/最小 manifest/Phase B/C/D1；duo release 16.46 MB，D2 源码清理待做 |
+| MINIMAL-EDITION | v0.3；duo flavor/最小 manifest/Phase B/C/D1；duo release 16.44 MB，D2 源码清理待做 |
 | BUILDING / ROADMAP / TESTING | BUILDING 面向本仓库重写；ROADMAP/TESTING 标明代码完成、真机门与未验证项 |
 | NETWORKING | 配对、EasyTier、虚拟 IP 调查结论 + 实施计划 |
+| RELEASING | v0.1；duo 构建、可选签名、真机门槛、GPL/发布检查清单 |
 
 ## 维护规则
 

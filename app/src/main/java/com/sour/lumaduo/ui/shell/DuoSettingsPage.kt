@@ -1099,12 +1099,6 @@ private fun AboutParent(
         onActivate = { onSubpage("diagnostics") },
     )
     DuoSettingRow(
-        title = "更新",
-        value = "暂不可用",
-        detail = "尚未配置独立更新源",
-        enabled = false,
-    )
-    DuoSettingRow(
         title = "隐私",
         value = "说明",
         detail = "无遥测、无 Crashlytics",
@@ -1409,12 +1403,6 @@ private fun DisplayPage(
             },
         )
     }
-    DuoSettingRow(
-        title = "画中画",
-        value = "延期",
-        detail = "按 D-043 暂不提供；代码保留",
-        enabled = false,
-    )
 }
 
 @Composable

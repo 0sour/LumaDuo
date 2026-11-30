@@ -871,7 +871,7 @@ private fun HostMoreOverlay(
                     onAction(DuoHostAction.PAIR)
                 })
             }
-            DuoSettingRow("网络测试", "延迟 / 丢包", onActivate = {
+            DuoSettingRow("网络测试", "端口 / 延迟", onActivate = {
                 onAction(DuoHostAction.NETWORK_TEST)
             })
             DuoSettingRow("休眠主机", "确认", onActivate = { onAction(DuoHostAction.SLEEP) })

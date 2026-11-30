@@ -291,6 +291,9 @@ Phase C：
 - [x] 真机表单键盘（2026-11-25）：添加主机页 D-pad 输入 `123`、全键盘输入 `qw1` 并提交；EasyTier 编辑页将网络名改为 `easytierq` 后提交；B 取消返回，键盘关闭后选择环回到表单，系统 IME 不再自动弹出
 - [x] JVM 单测（2026-11-30）：`DuoAppSelectionTest` 5 项（空白/大小写/App ID/无结果/切换确认）与 `DuoStickCalibrationTest` 3 项（轴过滤/中立位/离中与 NaN）通过；完整 `testDuoDebugUnitTest` 本次通过
 - [x] 真机应用搜索（2026-11-30）：输入 `s` 后仅显示 Steam Big Picture，标题/计数显示“搜索结果/1 个 · 查询 s”，详情同步；清除后恢复全部 4 个应用
+- [x] 真机应用分类（2026-11-30）：显示全部/游戏/大屏/桌面/工具 chips；选择“工具”后仅 Steam Big Picture，标题“工具”、计数 1
+- [x] 真机快捷方式回退（2026-11-30）：RP Duo 启动器不支持固定快捷方式时，操作后提示“已加入应用长按快捷方式”，`cmd shortcut get-shortcuts` 可见动态快捷方式（id=主机 UUID+AppId，intent 指向 ShortcutTrampoline）
+- [x] 工程回归（2026-11-30 最终）：`testDuoDebugUnitTest` 完整套件通过（`DualSenseBluetoothHapticsPathTest` 并行 flake 单独与重跑均通过）；`lintDuoDebug`、`assembleDuoDebug`、`assembleDuoRelease` 通过；debug 37,384,374 B，release 16,442,440 B（未签名）
 - [x] 真机设置状态标注（2026-11-30）：画面页头部“即时保存”，分辨率/帧率/码率/视频格式/HDR/显示缩放带“重连”，智能码率不带；最小版不显示完整版专用项
 - [x] 真机控制器诊断（2026-11-30）：只列真实摇杆设备（滤掉 pmic_pwrkey 等虚拟键设备）；Xbox 手柄显示 vendor 0x2022/product 0x3002、来源、Xbox 内置样式和 AXIS_X/Y/Z/RZ/HAT 范围；注入 gamepad `DPAD_DOWN` 时实时区显示按键，摇杆轴未到中立位时保存按钮禁用
 - [ ] 真机摇杆校准：实体双摇杆中立位 → 保存中心 → 串流确认死区；重置后恢复未校准

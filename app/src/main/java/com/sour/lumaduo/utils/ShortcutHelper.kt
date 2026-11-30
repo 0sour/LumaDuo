@@ -130,6 +130,32 @@ class ShortcutHelper(private val context: Activity) {
         return false
     }
 
+    /**
+     * Launchers without pinned-shortcut support still expose dynamic shortcuts in
+     * the app's long-press menu. This keeps the action useful instead of failing.
+     */
+    @TargetApi(Build.VERSION_CODES.N_MR1)
+    fun addDynamicGameShortcut(computer: ComputerDetails, app: NvApp, iconBits: Bitmap?): Boolean {
+        val manager = sm ?: return false
+        if (computer.uuid.isNullOrBlank() || computer.name.isNullOrBlank()) return false
+        val id = getShortcutIdForGame(computer, app)
+        if (manager.dynamicShortcuts.any { it.id == id }) return true
+        if (manager.dynamicShortcuts.size >= manager.maxShortcutCountPerActivity) return false
+        val prepared = iconBits?.let { prepareAdaptiveSquareBitmap(it) }
+        val icon = when {
+            prepared == null -> Icon.createWithResource(context, R.mipmap.ic_pc_scut)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> Icon.createWithAdaptiveBitmap(prepared)
+            else -> Icon.createWithBitmap(prepared)
+        }
+        val info = ShortcutInfo.Builder(context, id)
+            .setIntent(ServerHelper.createAppShortcutIntent(context, computer, app))
+            .setShortLabel(app.appName)
+            .setLongLabel("${app.appName} (${computer.name})")
+            .setIcon(icon)
+            .build()
+        return runCatching { manager.addDynamicShortcuts(listOf(info)) }.getOrDefault(false)
+    }
+
     fun disableComputerShortcut(computer: ComputerDetails, reason: CharSequence) {
         tvChannelHelper.deleteChannel(computer)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {

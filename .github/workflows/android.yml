@@ -1,0 +1,71 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  duo:
+    name: Duo tests, lint and APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: Checkout audio-haptics SDK
+        run: |
+          git clone --depth 1 \
+            https://github.com/AlkaidLab/moonlight-audio-haptics.git \
+            "$RUNNER_TEMP/moonlight-audio-haptics"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Unit tests and lint
+        run: |
+          ./gradlew :app:testDuoDebugUnitTest :app:lintDuoDebug \
+            -PaudioHapticsSdkDir="$RUNNER_TEMP/moonlight-audio-haptics" \
+            --no-daemon --stacktrace
+
+      - name: Assemble debug and release APKs
+        run: |
+          ./gradlew :app:assembleDuoDebug :app:assembleDuoRelease \
+            -PaudioHapticsSdkDir="$RUNNER_TEMP/moonlight-audio-haptics" \
+            --no-daemon --stacktrace
+
+      - name: Verify APK contents
+        run: |
+          ls -lh app/build/outputs/apk/duo/debug/*.apk \
+            app/build/outputs/apk/duo/release/*.apk
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumaduo-duo-apks
+          path: |
+            app/build/outputs/apk/duo/debug/*.apk
+            app/build/outputs/apk/duo/release/*.apk
+          if-no-files-found: error

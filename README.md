@@ -425,6 +425,7 @@ LumaDuo 以 **GNU General Public License v3.0** 发布，见 [LICENSE](LICENSE)�
 - [最小可控版与瘦身记录](docs/MINIMAL-EDITION.md)
 - [构建、安装与调试](docs/BUILDING.md)
 - [测试策略与真机记录](docs/TESTING.md)
+- [发布流程与检查清单](docs/RELEASING.md)
 - [UI 设计系统](docs/ui/DESIGN-SYSTEM.md)
 - [页面规格](docs/ui/SCREEN-SPEC.md)
 - [可点击 HTML 原型](docs/ui/prototype/index.html)

@@ -52,9 +52,20 @@ All notable changes to LumaDuo are recorded here.
   save/reset stick-centre actions backed by the existing `StickCenterStore`;
   saving requires every stick axis to be near its neutral position. A refresh
   row re-scans hot-plugged devices without leaving the page.
+- App category filters: apps now show chips for Foundation `FsKind` values
+  (游戏/大屏/桌面/工具) plus 全部, and the grid, count and detail follow the
+  selected category. Hosts without Fs facts simply show no chips.
 - App search: the app page has a controller-focusable search row; the shared
   ASCII keyboard edits a name/App-ID query, the header shows the result count,
   and a clear action restores the full list.
+- Desktop shortcuts: when the launcher does not support pinned shortcuts, the
+  app action now falls back to a dynamic shortcut exposed by the app's long-press
+  menu instead of silently failing. Verified on the RP Duo launcher.
+- Host actions → 网络测试 now runs a real TCP reachability probe against the
+  host's Sunshine ports and reports the reachable-port count and connect latency.
+  It does not fabricate packet loss or require root/ICMP.
+- Removed the disabled 更新 and 画中画 rows from Settings instead of leaving
+  non-functional placeholders in the minimal edition.
 - Running-app switching is explicit: the app actions sheet marks the app that is
   actually running, labels launch as 继续串流, hides quit rows when nothing is
   running, and launching a different app while another is active asks
@@ -92,6 +103,9 @@ All notable changes to LumaDuo are recorded here.
 
 ### Changed
 
+- Added GitHub Actions CI for duo unit tests, lint and debug/release APKs, plus
+  `docs/RELEASING.md` covering signing environment variables, the manual device
+  gate and the GPL/release checklist.
 - App page: the app bar title is now simply "应用"; the current host and a
   horizontally scrollable host switch row live in the page body, so apps are
   always loaded and shown for one host at a time instead of being mixed
