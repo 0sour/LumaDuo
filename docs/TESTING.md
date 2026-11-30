@@ -287,6 +287,14 @@ Phase C：
 - [x] 真机确认移除 native 后无 `UnsatisfiedLinkError`/类初始化异常
 - [x] 首轮发现并修复 `SecondScreenPresentation` 退出时 lifecycle `DESTROYED -> STARTED` 崩溃（`bcfefa01`）
 - [x] 记录主机 Sunshine VDD 风险：`ensure_only_display` 在异常会话后可能留下物理屏全黑；本机已改为 `ensure_active`（备份 `sunshine.conf.bak-20261121`）
+- [x] 表单屏幕键盘：添加主机与 EasyTier 编辑改为页面式 D-pad 网格，不再用焦点弹层；地址/端口/网络名/密钥/IPv4/Peer/监听可用手柄键盘输入，字母/符号/空格/换行可用
+- [x] 真机表单键盘（2026-11-25）：添加主机页 D-pad 输入 `123`、全键盘输入 `qw1` 并提交；EasyTier 编辑页将网络名改为 `easytierq` 后提交；B 取消返回，键盘关闭后选择环回到表单，系统 IME 不再自动弹出
+- [x] JVM 单测（2026-11-30）：`DuoAppSelectionTest` 5 项（空白/大小写/App ID/无结果/切换确认）与 `DuoStickCalibrationTest` 3 项（轴过滤/中立位/离中与 NaN）通过；完整 `testDuoDebugUnitTest` 本次通过
+- [x] 真机应用搜索（2026-11-30）：输入 `s` 后仅显示 Steam Big Picture，标题/计数显示“搜索结果/1 个 · 查询 s”，详情同步；清除后恢复全部 4 个应用
+- [x] 真机控制器诊断（2026-11-30）：只列真实摇杆设备（滤掉 pmic_pwrkey 等虚拟键设备）；Xbox 手柄显示 vendor 0x2022/product 0x3002、来源、Xbox 内置样式和 AXIS_X/Y/Z/RZ/HAT 范围；注入 gamepad `DPAD_DOWN` 时实时区显示按键，摇杆轴未到中立位时保存按钮禁用
+- [ ] 真机摇杆校准：实体双摇杆中立位 → 保存中心 → 串流确认死区；重置后恢复未校准
+- [ ] 真机运行中应用切换：启动 A 后从 B 的“应用操作”确认“退出并启动”，以及 A 运行时的“继续串流”
+- [ ] 真机表单矩阵：端口/密钥/Peer/监听逐项、硬件键盘直输、实体手柄长按重复键
 - [ ] 真机实体手柄/键盘/快捷键到主机
 - [ ] 真机 EasyTier 隧道、单屏回退、显示热插拔、长时串流
 - [ ] Phase D2：legacy 源码/资源/full flavor 删除

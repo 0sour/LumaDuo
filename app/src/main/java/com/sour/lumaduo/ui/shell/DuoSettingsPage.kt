@@ -4,6 +4,8 @@ package com.sour.lumaduo.ui.shell
 import android.media.MediaCodecList
 import android.os.Build
 import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sour.lumaduo.BuildConfig
 import com.sour.lumaduo.R
+import com.sour.lumaduo.binding.input.StickCenterStore
+import com.sour.lumaduo.duo.DuoInputTelemetry
 import com.sour.lumaduo.duo.DuoRemoteController
 import com.sour.lumaduo.duo.DuoRemoteRepository
 import com.sour.lumaduo.duo.DuoSettingsRepository
@@ -52,6 +58,7 @@ import com.sour.lumaduo.ui.luma.LumaColors
 import com.sour.lumaduo.ui.luma.LumaFocusable
 import com.sour.lumaduo.ui.luma.LumaShapes
 import com.sour.lumaduo.ui.luma.LumaType
+import java.util.Locale
 
 private enum class DuoSetCat(
     val label: String,
@@ -416,7 +423,9 @@ fun DuoSettingsPage(
                         "diagnostics" -> DiagnosticsPage(
                             onOpenHelp = onOpenHelp,
                             onOpenHosts = onOpenHosts,
+                            onOpenControllerDiagnostics = { subpage = "controllerDiag" },
                         )
+                        "controllerDiag" -> ControllerDiagnosticsPage()
                         else -> Unit
                     }
                 }
@@ -456,6 +465,7 @@ private fun subpageTitle(id: String?): String = when (id) {
     "advInput" -> "输入 · 高级"
     "advHost" -> "主机 · 高级"
     "diagnostics" -> "帮助 / 诊断"
+    "controllerDiag" -> "控制器诊断"
     else -> "设置"
 }
 
@@ -2336,6 +2346,7 @@ private fun HostBehaviorPage(
 private fun DiagnosticsPage(
     onOpenHelp: () -> Unit,
     onOpenHosts: () -> Unit,
+    onOpenControllerDiagnostics: () -> Unit,
 ) {
     val config = LocalConfiguration.current
     val codecCount = remember {
@@ -2378,6 +2389,13 @@ private fun DiagnosticsPage(
         enabled = false,
     )
     DuoSettingRow(
+        title = "控制器诊断",
+        value = "查看",
+        detail = "手柄来源、轴范围、实时按键与轴值",
+        isSubpage = true,
+        onActivate = onOpenControllerDiagnostics,
+    )
+    DuoSettingRow(
         title = "网络诊断",
         value = "选择主机",
         detail = "对当前主机做 TCP 端口探测",
@@ -2391,6 +2409,205 @@ private fun DiagnosticsPage(
         isSubpage = true,
         onActivate = onOpenHelp,
     )
+}
+
+@Composable
+private fun ControllerDiagnosticsPage() {
+    val context = LocalContext.current
+    val snapshot by DuoInputTelemetry.snapshot.collectAsState()
+    val store = remember { StickCenterStore(context) }
+    var calibrationStatus by remember { mutableStateOf<String?>(null) }
+    val centerAxes = stickCenterValues(snapshot.axes)
+    val calibrationDevice = snapshot.deviceId
+        .takeIf { it >= 0 }
+        ?.let { runCatching { InputDevice.getDevice(it) }.getOrNull() }
+    val canCalibrate = canSaveStickCenter(centerAxes)
+    var deviceRefresh by remember { mutableIntStateOf(0) }
+    val devices = remember(deviceRefresh) {
+        InputDevice.getDeviceIds()
+            .toList()
+            .mapNotNull { InputDevice.getDevice(it) }
+            .filter { device ->
+                // SOURCE_GAMEPAD is a class bit that many virtual key devices carry.
+                // A real stick must expose the X/Y joystick motion ranges.
+                device.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_JOYSTICK) != null &&
+                    device.getMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_JOYSTICK) != null
+            }
+    }
+    DisposableEffect(Unit) {
+        DuoInputTelemetry.setActive(true)
+        onDispose { DuoInputTelemetry.setActive(false) }
+    }
+
+    Text(
+        "本地只读诊断：仅在打开本页时采集轴值和按键，不写日志、不上传。",
+        style = LumaType.micro,
+        color = LumaColors.Tertiary,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+    if (devices.isEmpty()) {
+        Text(
+            "未发现手柄。连接内置手柄或外接控制器后重新打开本页。",
+            style = LumaType.caption,
+            color = LumaColors.Secondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    } else {
+        devices.forEach { device ->
+            DuoSettingRow(
+                title = "设备",
+                value = device.name,
+                detail = String.format(
+                    Locale.US,
+                    "vendor 0x%04X · product 0x%04X",
+                    device.vendorId,
+                    device.productId,
+                ),
+                enabled = false,
+            )
+            DuoSettingRow(
+                title = "来源",
+                value = controllerSources(device.sources),
+                detail = device.descriptor,
+                enabled = false,
+            )
+            DuoSettingRow(
+                title = "样式",
+                value = controllerStyle(device),
+                detail = "键位提示读取系统翻键设置",
+                enabled = false,
+            )
+            val ranges = controllerAxisRanges(device)
+            if (ranges.isNotEmpty()) {
+                DuoSettingRow(
+                    title = "轴范围",
+                    value = ranges,
+                    detail = "原始 MotionEvent 轴，未去死区",
+                    enabled = false,
+                )
+            }
+        }
+    }
+    DuoSettingRow(
+        title = "刷新设备列表",
+        value = "重新扫描",
+        detail = "热插拔后更新设备与轴范围",
+        onActivate = { deviceRefresh += 1 },
+    )
+
+    Spacer(Modifier.height(8.dp))
+    if (snapshot.deviceName.isNotBlank()) {
+        Text(
+            "实时 · ${snapshot.deviceName}",
+            style = LumaType.label,
+            color = LumaColors.Accent,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        snapshot.axes.entries.sortedBy { it.key }.forEach { (axis, value) ->
+            DuoSettingRow(
+                title = MotionEvent.axisToString(axis),
+                value = String.format(Locale.US, "%.3f", value),
+                enabled = false,
+            )
+        }
+        val keys = snapshot.keys
+        DuoSettingRow(
+            title = "按下按键",
+            value = if (keys.isEmpty()) "—" else keys.joinToString(" ") {
+                KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_")
+            },
+            detail = "仅在按住时显示",
+            enabled = false,
+        )
+    } else {
+        Text(
+            "转动摇杆或按下手柄键后显示实时值。",
+            style = LumaType.caption,
+            color = LumaColors.Secondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
+
+    Spacer(Modifier.height(8.dp))
+    Text(
+        "摇杆校准",
+        style = LumaType.label,
+        color = LumaColors.Accent,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+    DuoSettingRow(
+        title = "保存摇杆中心",
+        value = if (canCalibrate && calibrationDevice != null) "可保存" else "等待中立位",
+        detail = "把双摇杆放在中立位；只写入本机 stick_centers",
+        enabled = canCalibrate && calibrationDevice != null,
+        onActivate = {
+            val device = calibrationDevice ?: return@DuoSettingRow
+            runCatching { store.save(device, centerAxes) }
+                .onSuccess {
+                    calibrationStatus = "已保存 ${device.name} 的 ${centerAxes.size} 个轴中心"
+                }
+                .onFailure {
+                    calibrationStatus = "保存失败：${it.message ?: "轴值不在中立位"}"
+                }
+        },
+    )
+    DuoSettingRow(
+        title = "重置摇杆中心",
+        value = "恢复未校准",
+        detail = "清除当前设备的本地校准值",
+        enabled = calibrationDevice != null,
+        onActivate = {
+            val device = calibrationDevice ?: return@DuoSettingRow
+            store.reset(device)
+            calibrationStatus = "已重置 ${device.name}"
+        },
+    )
+    calibrationStatus?.let { status ->
+        Text(
+            status,
+            style = LumaType.micro,
+            color = LumaColors.Accent,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+    Text(
+        "校准只影响本机手柄映射，不会同步到主机；保存前确认摇杆未被按住。",
+        style = LumaType.micro,
+        color = LumaColors.Tertiary,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+private fun controllerSources(sources: Int): String = buildList {
+    if (sources and InputDevice.SOURCE_GAMEPAD != 0) add("手柄")
+    if (sources and InputDevice.SOURCE_JOYSTICK != 0) add("摇杆")
+    if (sources and InputDevice.SOURCE_DPAD != 0) add("方向键")
+    if (sources and InputDevice.SOURCE_KEYBOARD != 0) add("键盘")
+}.joinToString(" · ").ifEmpty { "未知" }
+
+private fun controllerStyle(device: InputDevice): String = when {
+    device.vendorId == 0x2022 && device.productId == 0x3001 -> "Retro 内置（A/B 交换）"
+    device.vendorId == 0x2022 && device.productId == 0x3002 -> "Xbox 内置"
+    device.vendorId == 0x045e -> "Xbox"
+    device.vendorId == 0x054c -> "PlayStation"
+    else -> "标准"
+}
+
+private fun controllerAxisRanges(device: InputDevice): String {
+    val axes = intArrayOf(
+        MotionEvent.AXIS_X,
+        MotionEvent.AXIS_Y,
+        MotionEvent.AXIS_Z,
+        MotionEvent.AXIS_RZ,
+        MotionEvent.AXIS_RX,
+        MotionEvent.AXIS_RY,
+        MotionEvent.AXIS_HAT_X,
+        MotionEvent.AXIS_HAT_Y,
+    )
+    return axes.toList().mapNotNull { axis ->
+        val range = device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) ?: return@mapNotNull null
+        "${MotionEvent.axisToString(axis)} ${range.min.toInt()}..${range.max.toInt()}"
+    }.joinToString(" · ")
 }
 
 @Composable

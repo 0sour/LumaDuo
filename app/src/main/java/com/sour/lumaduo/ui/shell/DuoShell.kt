@@ -92,14 +92,16 @@ fun LumaDuoShell(
         DuoKeyHint(DuoKeys.ConfirmLabel, stringResource(R.string.duo_key_confirm)),
         DuoKeyHint(DuoKeys.BackLabel, stringResource(R.string.duo_key_back)),
     ),
+    overlayOpen: Boolean = false,
+    pageFormOpen: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val requesters = remember {
         DuoDestination.entries.associateWith { FocusRequester() }
     }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(windowFocused, destination) {
-        if (windowFocused) {
+    LaunchedEffect(windowFocused, destination, pageFormOpen) {
+        if (windowFocused && !overlayOpen) {
             delay(120)
             requesters[destination]?.requestFocus()
         }

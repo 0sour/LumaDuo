@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,24 +33,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +64,7 @@ import com.sour.lumaduo.ui.luma.LumaColors
 import com.sour.lumaduo.ui.luma.LumaFocusable
 import com.sour.lumaduo.ui.luma.LumaShapes
 import com.sour.lumaduo.ui.luma.LumaType
+import com.sour.lumaduo.ui.luma.lumaFocusRing
 
 @Composable
 fun DuoSectionHeader(
@@ -391,6 +393,269 @@ fun DuoNumericKeypad(
 }
 
 /**
+ * A text field edit request for [DuoTextKeyboardOverlay]. The editor stays composed
+ * underneath, so a controller user can return to the form after the keyboard closes.
+ */
+data class DuoKeyboardRequest(
+    val label: String,
+    val value: String,
+    val singleLine: Boolean = true,
+    val onCommit: (String) -> Unit,
+)
+
+private enum class DuoKeyboardAction { SHIFT, BACKSPACE, PAGE, SPACE, NEWLINE, CANCEL, DONE }
+
+private data class DuoKeyboardKey(
+    val label: String,
+    val text: String? = null,
+    val action: DuoKeyboardAction? = null,
+    val weight: Float = 1f,
+    val accent: Boolean = false,
+)
+
+private val duoLetterRows = listOf(
+    "qwertyuiop".map { DuoKeyboardKey(it.toString(), it.toString()) },
+    "asdfghjkl-".map { DuoKeyboardKey(it.toString(), it.toString()) },
+    listOf(
+        DuoKeyboardKey("⇧", action = DuoKeyboardAction.SHIFT, weight = 1.25f),
+    ) + "zxcvbnm.".map { DuoKeyboardKey(it.toString(), it.toString()) } +
+        listOf(DuoKeyboardKey("⌫", action = DuoKeyboardAction.BACKSPACE, weight = 1.25f)),
+)
+
+private val duoSymbolRows = listOf(
+    "1234567890".map { DuoKeyboardKey(it.toString(), it.toString()) },
+    listOf(":", "/", "_", "@", "+", "=", ",", ";", "?", "!")
+        .map { DuoKeyboardKey(it, it) },
+    listOf("-", ".", "#", "%", "&", "*", "(", ")", "[", "]", "{", "}", "~")
+        .map { DuoKeyboardKey(it, it) },
+)
+
+/**
+ * Controller-first ASCII keyboard for shell forms (host address, EasyTier config).
+ * It edits a local draft and only commits on 完成, so 取消 never half-applies.
+ *
+ * The panel keeps focus and this composable runs its own D-pad grid. Letting the
+ * global focus search run from the panel can select a page control behind the scrim.
+ */
+@Composable
+fun DuoTextKeyboardOverlay(
+    request: DuoKeyboardRequest,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember(request) { mutableStateOf(request.value) }
+    var symbols by remember(request) { mutableStateOf(false) }
+    var caps by remember(request) { mutableStateOf(false) }
+    var row by remember(request) { mutableStateOf(0) }
+    var col by remember(request) { mutableStateOf(0) }
+
+    val rows = remember(symbols, request.singleLine) {
+        buildList {
+            addAll(if (symbols) duoSymbolRows else duoLetterRows)
+            add(
+                buildList {
+                    add(DuoKeyboardKey(if (symbols) "ABC" else "符号", action = DuoKeyboardAction.PAGE, weight = 1.25f))
+                    add(DuoKeyboardKey("空格", action = DuoKeyboardAction.SPACE, weight = 3.2f))
+                    if (!request.singleLine) {
+                        add(DuoKeyboardKey("换行", action = DuoKeyboardAction.NEWLINE, weight = 1.25f))
+                    }
+                    add(DuoKeyboardKey("⌫", action = DuoKeyboardAction.BACKSPACE, weight = 1.25f))
+                },
+            )
+            add(
+                listOf(
+                    DuoKeyboardKey("取消", action = DuoKeyboardAction.CANCEL),
+                    DuoKeyboardKey("完成", action = DuoKeyboardAction.DONE, accent = true),
+                ),
+            )
+        }
+    }
+
+    fun clampSelection() {
+        row = row.coerceIn(0, rows.lastIndex)
+        col = col.coerceIn(0, rows[row].lastIndex)
+    }
+    LaunchedEffect(rows) { clampSelection() }
+
+    fun press(key: DuoKeyboardKey) {
+        when (key.action) {
+            DuoKeyboardAction.SHIFT -> caps = !caps
+            DuoKeyboardAction.BACKSPACE -> draft = draft.dropLast(1)
+            DuoKeyboardAction.PAGE -> {
+                symbols = !symbols
+                row = 0
+                col = 0
+            }
+            DuoKeyboardAction.SPACE -> draft += " "
+            DuoKeyboardAction.NEWLINE -> if (!request.singleLine) draft += "\n"
+            DuoKeyboardAction.CANCEL -> onDismiss()
+            DuoKeyboardAction.DONE -> {
+                request.onCommit(draft)
+                onDismiss()
+            }
+            null -> key.text?.let { text ->
+                draft += if (caps && text.length == 1 && text[0].isLetter()) {
+                    text.uppercase()
+                } else {
+                    text
+                }
+            }
+        }
+    }
+
+    fun move(deltaRow: Int, deltaCol: Int) {
+        if (deltaRow != 0) {
+            row = (row + deltaRow).coerceIn(0, rows.lastIndex)
+            col = col.coerceAtMost(rows[row].lastIndex)
+        }
+        if (deltaCol != 0) {
+            col = (col + deltaCol).coerceIn(0, rows[row].lastIndex)
+        }
+    }
+
+    fun handle(event: KeyEvent): Boolean = when (event.key) {
+        Key.DirectionUp -> { move(-1, 0); true }
+        Key.DirectionDown -> { move(1, 0); true }
+        Key.DirectionLeft -> { move(0, -1); true }
+        Key.DirectionRight -> { move(0, 1); true }
+        Key.Tab -> {
+            if (col == rows[row].lastIndex) {
+                row = (row + 1).coerceAtMost(rows.lastIndex)
+                col = 0
+            } else {
+                col += 1
+            }
+            true
+        }
+        Key.ButtonA, Key.DirectionCenter, Key.Enter -> {
+            press(rows[row][col])
+            true
+        }
+        Key.ButtonB -> {
+            onDismiss()
+            true
+        }
+        else -> {
+            val code = event.utf16CodePoint
+            when {
+                code == '\n'.code || code == '\r'.code -> {
+                    if (!request.singleLine) draft += "\n"
+                    true
+                }
+                code >= 32 && code != 127 -> {
+                    draft += code.toChar()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    val shown = draft.replace("\n", "⏎ ")
+    DuoOverlay(onDismiss = onDismiss, width = 560.dp, onPanelKey = { handle(it) }) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("输入 · ${request.label}", style = LumaType.titleM, color = LumaColors.Text)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (symbols) "符号" else if (caps) "大写" else "小写",
+                    style = LumaType.micro,
+                    color = LumaColors.Accent,
+                )
+            }
+            Text(
+                "手柄选择键位，A 输入；⌫ 删除，完成后选“完成”。",
+                style = LumaType.micro,
+                color = LumaColors.Tertiary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 32.dp)
+                    .clip(LumaShapes.control)
+                    .background(LumaColors.Bg)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    shown.ifEmpty { " " },
+                    style = LumaType.bodyM.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    ),
+                    color = LumaColors.Text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            rows.forEachIndexed { rowIndex, keys ->
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    keys.forEachIndexed { colIndex, key ->
+                        DuoControllerButton(
+                            label = key.label,
+                            selected = rowIndex == row && colIndex == col,
+                            accent = key.accent ||
+                                key.action == DuoKeyboardAction.SHIFT && caps,
+                            onClick = {
+                                row = rowIndex
+                                col = colIndex
+                                press(key)
+                            },
+                            modifier = Modifier.weight(key.weight).height(34.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun DuoControllerButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .clip(LumaShapes.control)
+            .background(
+                when {
+                    !enabled -> LumaColors.Surface1
+                    accent -> LumaColors.Accent
+                    selected -> LumaColors.Surface3
+                    else -> LumaColors.Surface1
+                },
+            )
+            .border(
+                1.dp,
+                when {
+                    selected -> LumaColors.FocusRing
+                    accent -> LumaColors.Accent
+                    else -> LumaColors.Outline
+                },
+                LumaShapes.control,
+            )
+            .lumaFocusRing(10.dp, selected && enabled)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = LumaType.bodyM.copy(fontWeight = FontWeight.Medium),
+            color = when {
+                !enabled -> LumaColors.Disabled
+                accent -> LumaColors.OnAccent
+                else -> LumaColors.Text
+            },
+        )
+    }
+}
+
+/**
  * In-window modal. We intentionally do not use android.app.Dialog/Popup: the bottom
  * Presentation must keep ownership of its window on display 2.
  */
@@ -399,10 +664,10 @@ fun DuoOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     width: Dp = 420.dp,
+    onPanelKey: ((KeyEvent) -> Boolean)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val panelFocus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
     val focusMemory = LocalDuoFocusMemory.current
     val restoreFocus = remember { focusMemory?.last }
     val view = LocalView.current
@@ -414,12 +679,13 @@ fun DuoOverlay(
         }
     }
 
-    // Enter the overlay before the user can press A again. The panel itself is a
-    // focus target so focus cannot remain on the page hidden behind the scrim.
+    // Panels with their own key grid keep focus. Plain overlays leave focus to the
+    // caller's first-control requester; focusing the panel here can override it.
     LaunchedEffect(Unit) {
-        panelFocus.requestFocus()
-        withFrameNanos { }
-        focusManager.moveFocus(FocusDirection.Down)
+        if (onPanelKey != null) {
+            withFrameNanos { }
+            panelFocus.requestFocus()
+        }
     }
 
     Box(
@@ -439,31 +705,20 @@ fun DuoOverlay(
                 .clip(RoundedCornerShape(16.dp))
                 .background(LumaColors.Surface2)
                 .border(1.dp, LumaColors.Outline, RoundedCornerShape(16.dp))
-                .focusRequester(panelFocus)
-                .focusable()
-                .focusGroup()
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val direction = when (event.key) {
-                        // Leave Left/Right to text fields so cursor editing still works.
-                        Key.DirectionUp -> FocusDirection.Up
-                        Key.DirectionDown -> FocusDirection.Down
-                        Key.Tab -> if (event.isShiftPressed) {
-                            FocusDirection.Previous
-                        } else {
-                            FocusDirection.Next
-                        }
-                        else -> null
-                    }
-                    if (direction == null) {
-                        false
-                    } else {
-                        // Consume even when moveFocus returns false: the overlay is a
-                        // focus boundary, so the controller cannot leak to the page.
-                        focusManager.moveFocus(direction)
-                        true
-                    }
+                    // The owner of the overlay handles its own D-pad grid. Global
+                    // moveFocus from the panel can pick a page control behind the
+                    // scrim, which is why the panel is a hard focus boundary.
+                    onPanelKey?.invoke(event) == true
                 }
+                .then(
+                    if (onPanelKey != null) {
+                        Modifier.focusRequester(panelFocus).focusable()
+                    } else {
+                        Modifier
+                    },
+                )
                 .pointerInput(Unit) {
                     // Consume taps so the scrim underneath does not dismiss the panel.
                     detectTapGestures(onTap = { })
@@ -511,12 +766,14 @@ fun DuoTextButton(
     accent: Boolean = false,
     danger: Boolean = false,
     enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
 ) {
     LumaFocusable(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(44.dp),
         cornerRadius = 10.dp,
+        focusRequester = focusRequester,
     ) { focused ->
         Box(
             Modifier

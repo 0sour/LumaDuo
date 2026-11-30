@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +36,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
@@ -358,113 +355,6 @@ private fun RemoteLine(label: String, value: String) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-fun DuoRemoteConfigEditor(
-    config: DuoRemoteRepository.Config,
-    onSave: (DuoRemoteRepository.Config) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var networkName by rememberSaveable { mutableStateOf(config.networkName) }
-    var secret by rememberSaveable { mutableStateOf(config.secret) }
-    var ipv4 by rememberSaveable { mutableStateOf(config.ipv4) }
-    var peers by rememberSaveable { mutableStateOf(config.peers) }
-    var listeners by rememberSaveable { mutableStateOf(config.listeners) }
-    var revealSecret by rememberSaveable { mutableStateOf(false) }
-    DuoOverlay(onDismiss = onDismiss, width = 460.dp) {
-        Column {
-            Text("编辑 EasyTier 配置", style = LumaType.titleM, color = LumaColors.Text)
-            Text(
-                "保存后若 EasyTier 正在运行会重启实例。密钥不会写入日志。",
-                style = LumaType.micro,
-                color = LumaColors.Tertiary,
-            )
-            Spacer(Modifier.height(10.dp))
-            ConfigField("网络名", networkName, onValueChange = { networkName = it })
-            Spacer(Modifier.height(6.dp))
-            ConfigField(
-                label = "网络密钥${if (revealSecret) "" else " · 已遮罩"}",
-                value = if (revealSecret) secret else "••••••••",
-                onValueChange = { secret = it },
-                enabled = revealSecret,
-                trailing = {
-                    DuoTextButton(
-                        if (revealSecret) "隐藏" else "显示",
-                        onClick = { revealSecret = !revealSecret },
-                        modifier = Modifier.width(64.dp).height(32.dp),
-                    )
-                },
-            )
-            Spacer(Modifier.height(6.dp))
-            ConfigField("虚拟 IPv4", ipv4, onValueChange = { ipv4 = it })
-            Spacer(Modifier.height(6.dp))
-            ConfigField("Peer（每行一个）", peers, singleLine = false, onValueChange = { peers = it })
-            Spacer(Modifier.height(6.dp))
-            ConfigField("监听（逗号分隔）", listeners, singleLine = false, onValueChange = { listeners = it })
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DuoTextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
-                DuoTextButton(
-                    "保存",
-                    onClick = {
-                        onSave(
-                            config.copy(
-                                networkName = networkName.trim(),
-                                secret = secret,
-                                ipv4 = ipv4.trim(),
-                                peers = peers.trim(),
-                                listeners = listeners.trim(),
-                            ),
-                        )
-                    },
-                    accent = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConfigField(
-    label: String,
-    value: String,
-    singleLine: Boolean = true,
-    enabled: Boolean = true,
-    onValueChange: (String) -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    Column {
-        Text(label, style = LumaType.micro, color = LumaColors.Tertiary)
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(LumaShapes.control)
-                    .background(LumaColors.Bg)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    enabled = enabled,
-                    singleLine = singleLine,
-                    textStyle = TextStyle(
-                        color = if (enabled) LumaColors.Text else LumaColors.Secondary,
-                        fontSize = 12.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (trailing != null) {
-                Spacer(Modifier.width(6.dp))
-                trailing()
-            }
-        }
     }
 }
 

@@ -64,6 +64,9 @@ fun DuoAppsPage(
     loading: Boolean,
     error: String?,
     icons: Map<Int, Bitmap> = emptyMap(),
+    searchQuery: String = "",
+    onSearch: () -> Unit = {},
+    onClearSearch: () -> Unit = {},
     onSelectHost: (ComputerDetails) -> Unit = {},
     onOpenApp: (NvApp) -> Unit,
     onAppAction: (NvApp, DuoAppAction) -> Unit,
@@ -78,6 +81,7 @@ fun DuoAppsPage(
             selectedIndex = selectedIndex.coerceIn(0, apps.lastIndex)
         }
     }
+    LaunchedEffect(searchQuery) { selectedIndex = 0 }
     val selected = apps.getOrNull(selectedIndex.coerceIn(0, (apps.size - 1).coerceAtLeast(0)))
     LaunchedEffect(selected?.appId) {
         onSelectionChanged(selected)
@@ -93,13 +97,29 @@ fun DuoAppsPage(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
             DuoSectionHeader(
-                "${host?.name ?: "应用"} · 全部应用",
+                "${host?.name ?: "应用"} · ${if (searchQuery.isBlank()) "全部应用" else "搜索结果"}",
                 when {
                     loading -> "读取中"
                     error != null -> "读取失败"
+                    searchQuery.isNotBlank() -> "${apps.size} 个 · 查询“$searchQuery”"
                     else -> "${apps.size} 个 · 实时"
                 },
             )
+            Spacer(Modifier.height(5.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DuoTextButton(
+                    if (searchQuery.isBlank()) "搜索应用" else "搜索：$searchQuery",
+                    onClick = onSearch,
+                    modifier = Modifier.weight(1f).height(34.dp),
+                )
+                if (searchQuery.isNotBlank()) {
+                    DuoTextButton(
+                        "清除搜索",
+                        onClick = onClearSearch,
+                        modifier = Modifier.width(96.dp).height(34.dp),
+                    )
+                }
+            }
             if (hosts.size > 1) {
                 Spacer(Modifier.height(5.dp))
                 Row(
@@ -122,7 +142,11 @@ fun DuoAppsPage(
                 host == null -> DuoEmpty("先在主机页选择一台主机", "应用列表来自当前主机", Modifier.weight(1f))
                 loading -> DuoEmpty("正在读取主机应用列表…", modifier = Modifier.weight(1f))
                 error != null -> DuoEmpty("读取失败：$error", "检查主机在线状态后重试", Modifier.weight(1f))
-                apps.isEmpty() -> DuoEmpty("主机没有可启动的应用", "在 PC 上启动一个游戏或桌面", Modifier.weight(1f))
+                apps.isEmpty() -> DuoEmpty(
+                    if (searchQuery.isBlank()) "主机没有可启动的应用" else "没有匹配的应用",
+                    if (searchQuery.isBlank()) "在 PC 上启动一个游戏或桌面" else "清除搜索或换一个关键词",
+                    Modifier.weight(1f),
+                )
                 else -> {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),

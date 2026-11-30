@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,16 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sour.lumaduo.BuildConfig
 import com.sour.lumaduo.R
 import com.sour.lumaduo.duo.DuoHostRepository
@@ -171,9 +166,11 @@ fun DuoShellScreen(
     var remoteEdit by remember { mutableStateOf(false) }
     var remoteAdvanced by remember { mutableStateOf(false) }
     var qrContent by remember { mutableStateOf<String?>(null) }
+    var keyboardRequest by remember { mutableStateOf<DuoKeyboardRequest?>(null) }
     var pairHost by remember { mutableStateOf<ComputerDetails?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
+    var appQuery by rememberSaveable { mutableStateOf("") }
     var settingsTop by remember {
         mutableStateOf(SettingsTop("画面", "画质、显示与 HUD", emptyList()))
     }
@@ -202,7 +199,10 @@ fun DuoShellScreen(
     }
     val selected = visibleHosts.firstOrNull { it.uuid == selectedUuid } ?: visibleHosts.firstOrNull()
     val pair = pairHost ?: hostList.firstOrNull { it.uuid == pairState.hostUuid }
-    val hasShellOverlay = addOpen || pair != null && (pairState.pin != null || pairState.error != null) ||
+    val visibleApps = remember(appList, appQuery) { filterApps(appList, appQuery) }
+    LaunchedEffect(selected?.uuid) { appQuery = "" }
+    val hasShellOverlay = keyboardRequest != null || addOpen ||
+        pair != null && (pairState.pin != null || pairState.error != null) ||
         hostMore != null || addressHost != null || appSheet != null || confirm != null || netTestHost != null ||
         remoteEdit || remoteAdvanced || qrContent != null
 
@@ -210,6 +210,7 @@ fun DuoShellScreen(
     // event before the Activity's page-navigation fallback.
     BackHandler(enabled = hasShellOverlay) {
         when {
+            keyboardRequest != null -> keyboardRequest = null
             confirm != null -> confirm = null
             qrContent != null -> qrContent = null
             remoteAdvanced -> remoteAdvanced = false
@@ -372,9 +373,43 @@ fun DuoShellScreen(
                 DuoKeyHint(keyLabels.confirm, if (destination == DuoDestination.SETTINGS) "打开/调整" else "选择"),
                 DuoKeyHint(keyLabels.back, if (destination == DuoDestination.HOSTS) "退出" else "返回"),
             ),
+            overlayOpen = hasShellOverlay,
+            pageFormOpen = addOpen || remoteEdit,
             modifier = modifier,
         ) {
-            when (destination) {
+            when {
+                addOpen -> AddHostPage(
+                    address = addAddress,
+                    port = addPort,
+                    error = addError,
+                    busy = addBusy,
+                    onAddress = { addAddress = it },
+                    onPort = { addPort = it },
+                    onRequestKeyboard = { keyboardRequest = it },
+                    onCancel = { if (!addBusy) addOpen = false },
+                    onSubmit = {
+                        addBusy = true
+                        addError = null
+                        host.addHost(addAddress, addPort.toIntOrNull() ?: 47989) { error ->
+                            addBusy = false
+                            if (error == null) {
+                                addOpen = false
+                            } else {
+                                addError = error
+                            }
+                        }
+                    },
+                )
+                remoteEdit -> DuoRemoteConfigEditorPage(
+                    config = remoteConfig,
+                    onRequestKeyboard = { keyboardRequest = it },
+                    onSave = {
+                        host.saveRemoteConfig(it)
+                        remoteEdit = false
+                    },
+                    onDismiss = { remoteEdit = false },
+                )
+                else -> when (destination) {
                 DuoDestination.HOSTS -> DuoHostsPage(
                     hosts = visibleHosts,
                     selectedUuid = selected?.uuid,
@@ -428,12 +463,19 @@ fun DuoShellScreen(
                         it.state == ComputerDetails.State.ONLINE &&
                             it.pairState == PairingManager.PairState.PAIRED
                     },
-                    apps = if (showHidden) appList else appList.filterNot {
-                        selected?.let { s -> host.appHidden(s, it) } == true
+                    apps = visibleApps.filter { app ->
+                        showHidden || selected?.let { s -> host.appHidden(s, app) } != true
                     },
                     loading = appLoading,
                     error = appError,
                     icons = appIconMap,
+                    searchQuery = appQuery,
+                    onSearch = {
+                        keyboardRequest = DuoKeyboardRequest("搜索应用", appQuery) {
+                            appQuery = it
+                        }
+                    },
+                    onClearSearch = { appQuery = "" },
                     onSelectHost = { candidate ->
                         hostFilter = DuoHostFilter.ALL
                         selectedUuid = candidate.uuid.orEmpty()
@@ -486,34 +528,11 @@ fun DuoShellScreen(
                     },
                     backBlocked = hasShellOverlay,
                 )
+                }
             }
         }
 
         // ==================== Overlays ====================
-        if (addOpen) {
-            AddHostOverlay(
-                address = addAddress,
-                port = addPort,
-                error = addError,
-                busy = addBusy,
-                onAddress = { addAddress = it },
-                onPort = { addPort = it },
-                onDismiss = { if (!addBusy) addOpen = false },
-                onSubmit = {
-                    addBusy = true
-                    addError = null
-                    host.addHost(addAddress, addPort.toIntOrNull() ?: 47989) { error ->
-                        addBusy = false
-                        if (error == null) {
-                            addOpen = false
-                        } else {
-                            addError = error
-                        }
-                    }
-                },
-            )
-        }
-
         if (pair != null && (pairState.pin != null || pairState.error != null)) {
             PairOverlay(
                 host = pair,
@@ -637,13 +656,36 @@ fun DuoShellScreen(
 
         appSheet?.let { app ->
             val target = selected
+            val runningId = target?.runningGameId ?: 0
+            val otherRunning = needsAppSwitchConfirmation(runningId, app.appId)
             AppActionsOverlay(
                 app = app,
                 hidden = target?.let { host.appHidden(it, app) } == true,
+                running = runningId == app.appId,
+                otherRunningName = if (otherRunning) {
+                    appList.firstOrNull { it.appId == runningId }?.appName ?: "App $runningId"
+                } else {
+                    null
+                },
                 onDismiss = { appSheet = null },
                 onAction = { action ->
                     appSheet = null
-                    target?.let { handleAppAction(it, app, action, host) }
+                    target?.let { targetHost ->
+                        if ((action == DuoAppAction.LAUNCH || action == DuoAppAction.LAUNCH_LAST) &&
+                            otherRunning
+                        ) {
+                            val runningName = appList.firstOrNull { it.appId == runningId }?.appName
+                                ?: "App $runningId"
+                            confirm = ConfirmRequest(
+                                title = "切换主机应用？",
+                                body = "主机正在运行 $runningName。退出它并启动 ${app.appName}？",
+                                confirmLabel = "退出并启动",
+                                onConfirm = { host.quitApp(targetHost, app, app) },
+                            )
+                        } else {
+                            handleAppAction(targetHost, app, action, host)
+                        }
+                    }
                 },
             )
         }
@@ -663,17 +705,6 @@ fun DuoShellScreen(
             }
         }
 
-        if (remoteEdit) {
-            DuoRemoteConfigEditor(
-                config = remoteConfig,
-                onSave = {
-                    host.saveRemoteConfig(it)
-                    remoteEdit = false
-                },
-                onDismiss = { remoteEdit = false },
-            )
-        }
-
         if (remoteAdvanced) {
             DuoRemoteAdvanced(
                 config = remoteConfig,
@@ -687,6 +718,10 @@ fun DuoShellScreen(
 
         qrContent?.let { content ->
             DuoQrOverlay(content = content, onDismiss = { qrContent = null })
+        }
+
+        keyboardRequest?.let { request ->
+            DuoTextKeyboardOverlay(request = request, onDismiss = { keyboardRequest = null })
         }
     }
 }
@@ -718,131 +753,6 @@ private fun handleAppAction(
         DuoAppAction.INFO -> Unit
         DuoAppAction.SHORTCUT -> callbacks.createShortcut(host, app)
     }
-}
-
-@Composable
-private fun AddHostOverlay(
-    address: String,
-    port: String,
-    error: String?,
-    busy: Boolean,
-    onAddress: (String) -> Unit,
-    onPort: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSubmit: () -> Unit,
-) {
-    val focus = remember { FocusRequester() }
-    var target by remember { mutableStateOf("address") }
-    LaunchedEffect(Unit) {
-        delay(80)
-        focus.requestFocus()
-    }
-    DuoOverlay(onDismiss = onDismiss, width = 440.dp) {
-        Column {
-            Text("添加主机", style = LumaType.titleM, color = LumaColors.Text)
-            Text(
-                "输入 PC 的局域网地址或 EasyTier 虚拟 IP。",
-                style = LumaType.micro,
-                color = LumaColors.Tertiary,
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("IP / 主机名", style = LumaType.micro, color = LumaColors.Tertiary)
-                    OverlayField(
-                        value = address,
-                        onValueChange = onAddress,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focus),
-                    )
-                }
-                Column(Modifier.width(96.dp)) {
-                    Text("端口", style = LumaType.micro, color = LumaColors.Tertiary)
-                    OverlayField(
-                        value = port,
-                        onValueChange = onPort,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            if (error != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(error, style = LumaType.micro, color = LumaColors.Error)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DuoTextButton(
-                    if (target == "address") "输入 IP" else "IP",
-                    onClick = { target = "address" },
-                    accent = target == "address",
-                    modifier = Modifier.weight(1f).height(34.dp),
-                )
-                DuoTextButton(
-                    if (target == "port") "输入端口" else "端口",
-                    onClick = { target = "port" },
-                    accent = target == "port",
-                    modifier = Modifier.weight(1f).height(34.dp),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            DuoNumericKeypad(
-                onKey = { key ->
-                    if (target == "address") {
-                        if (key == "back") {
-                            onAddress(address.dropLast(1))
-                        } else {
-                            onAddress((address + key).take(48))
-                        }
-                    } else {
-                        if (key == "back") {
-                            onPort(port.dropLast(1))
-                        } else if (key.all(Char::isDigit)) {
-                            onPort((port + key).take(5))
-                        }
-                    }
-                },
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DuoTextButton(
-                    "取消",
-                    onClick = onDismiss,
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                )
-                DuoTextButton(
-                    if (busy) "连接中…" else "添加并检测",
-                    onClick = onSubmit,
-                    accent = true,
-                    enabled = !busy && address.isNotBlank(),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverlayField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            color = LumaColors.Text,
-            fontSize = 13.sp,
-            fontFamily = FontFamily.Monospace,
-        ),
-        modifier = modifier
-            .padding(top = 3.dp)
-            .background(LumaColors.Bg)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-    )
 }
 
 @Composable
@@ -991,6 +901,8 @@ private fun HostMoreOverlay(
 private fun AppActionsOverlay(
     app: NvApp,
     hidden: Boolean,
+    running: Boolean,
+    otherRunningName: String?,
     onDismiss: () -> Unit,
     onAction: (DuoAppAction) -> Unit,
 ) {
@@ -998,9 +910,13 @@ private fun AppActionsOverlay(
         Column {
             Text(app.appName, style = LumaType.titleM, color = LumaColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "App ID ${app.appId} · ${if (app.isHdrSupported()) "支持 HDR" else "SDR"}",
+                buildString {
+                    append("App ID ${app.appId} · ")
+                    append(if (app.isHdrSupported()) "支持 HDR" else "SDR")
+                    if (running) append(" · 当前正在运行")
+                },
                 style = LumaType.micro,
-                color = LumaColors.Tertiary,
+                color = if (running) LumaColors.Accent else LumaColors.Tertiary,
             )
             app.cmdList?.let { commands ->
                 Text(
@@ -1010,17 +926,27 @@ private fun AppActionsOverlay(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            DuoSettingRow("启动", "B", onActivate = { onAction(DuoAppAction.LAUNCH) })
+            DuoSettingRow(
+                if (running) "继续串流" else "启动",
+                "B",
+                onActivate = { onAction(DuoAppAction.LAUNCH) },
+            )
             DuoSettingRow(
                 "使用上次设置启动",
                 "上次会话",
                 detail = "分辨率 / FPS / 码率 / HDR",
                 onActivate = { onAction(DuoAppAction.LAUNCH_LAST) },
             )
-            DuoSettingRow("退出当前应用并启动", "确认", onActivate = {
-                onAction(DuoAppAction.QUIT_AND_LAUNCH)
-            })
-            DuoSettingRow("退出当前应用", "确认", onActivate = { onAction(DuoAppAction.QUIT) })
+            if (otherRunningName != null) {
+                DuoSettingRow(
+                    "退出 $otherRunningName 并启动",
+                    "确认",
+                    onActivate = { onAction(DuoAppAction.QUIT_AND_LAUNCH) },
+                )
+            }
+            if (running || otherRunningName != null) {
+                DuoSettingRow("退出当前应用", "确认", onActivate = { onAction(DuoAppAction.QUIT) })
+            }
             DuoSettingRow(
                 if (hidden) "取消隐藏" else "隐藏应用",
                 if (hidden) "已隐藏" else "",

@@ -41,6 +41,27 @@ All notable changes to LumaDuo are recorded here.
 
 ### Added
 
+- Controller diagnostics: Settings → Help/Diagnostics now opens a local page
+  listing physical gamepads with vendor/product, descriptor, controller style,
+  source classes and raw axis ranges. While the page is open it collects live
+  axes and pressed buttons locally (no logs/upload). It also exposes
+  save/reset stick-centre actions backed by the existing `StickCenterStore`;
+  saving requires every stick axis to be near its neutral position. A refresh
+  row re-scans hot-plugged devices without leaving the page.
+- App search: the app page has a controller-focusable search row; the shared
+  ASCII keyboard edits a name/App-ID query, the header shows the result count,
+  and a clear action restores the full list.
+- Running-app switching is explicit: the app actions sheet marks the app that is
+  actually running, labels launch as 继续串流, hides quit rows when nothing is
+  running, and launching a different app while another is active asks
+  "退出并启动" before sending the quit request.
+- Controller-first ASCII keyboard for shell forms. Add-host and EasyTier editing
+  are now full pages with their own D-pad grids rather than focus-trapped
+  overlays, so no control can leak to the page behind them. Host address entry
+  and every EasyTier field (network name, secret, IPv4, peers, listeners) can be
+  typed with the D-pad and confirm button, including symbols, space and newline;
+  取消 discards the draft and 完成 commits it. The shell no longer auto-opens the
+  system IME.
 - Foundation Sunshine Fs* capability v1: `/serverinfo` profile fields
   (`FsPlatform`, `FsOsVersion`, `FsGpu`, `FsDisplayModes`, `FsHostIcon`) and
   `/applist` facts (`FsKind`, `FsSource`, `FsDefault`, `FsLastPlayed`,

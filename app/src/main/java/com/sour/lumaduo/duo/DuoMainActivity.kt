@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
@@ -267,6 +268,7 @@ class DuoMainActivity : ComponentActivity(), DuoShellHost {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        DuoInputTelemetry.onKey(event)
         // Physical gamepads can deliver events to the Activity window even while the
         // bottom shell is visible. Forward to the Presentation first so its Compose
         // focus tree and back dispatcher see exactly one copy of the event.
@@ -299,6 +301,12 @@ class DuoMainActivity : ComponentActivity(), DuoShellHost {
             return true
         }
         return super.dispatchKeyEvent(keyEvent)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // Diagnostics only observes; the event still follows the normal dispatch path.
+        DuoInputTelemetry.onMotion(event)
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private fun forwardKeyToBottom(event: KeyEvent): Boolean {

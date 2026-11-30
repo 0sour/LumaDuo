@@ -209,6 +209,7 @@ class SecondScreenPresentation(
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        DuoInputTelemetry.onKey(event)
         val keyEvent = DuoFaceButtonMapper.normalize(event)
         if (!focusEnabled) return super.dispatchKeyEvent(keyEvent)
         if (!backInterceptionEnabled) return super.dispatchKeyEvent(keyEvent)
@@ -248,6 +249,7 @@ class SecondScreenPresentation(
      * understands D-pad keys. Translate each new hat direction into one down/up pair.
      */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        DuoInputTelemetry.onMotion(event)
         if (!focusEnabled) return super.dispatchGenericMotionEvent(event)
         if (event.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK) {
             return super.dispatchGenericMotionEvent(event)
