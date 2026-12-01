@@ -134,21 +134,21 @@ export BOTTOM_DISPLAY_ID=<下屏 SurfaceFlinger unique id>
 - [x] 串流视频（上屏 1080p60 HEVC）
 - [ ] 串流音频（未单独验证）
 - [ ] 手柄直通（未验证实体手柄）
-- [ ] EasyTier 启动
+- [x] EasyTier 启动（2026-12-01 真机：内置客户端建立 `tun0`，双向 ping、主机发现/配对和应用列表均通过；延迟取自 `conns[].stats`）
 - [ ] Shizuku 服务（如启用）
 - [x] release 构建 + R8 构建通过（unsigned；签名/安装未测）
 - [x] 应用名/图标/包名正确（`com.sour.lumaduo.debug`、LumaDuo）
 
 ## 6. M2 UI 验收
 
-- [ ] Rail：主机/应用/远程/设置全部可手柄到达（四页触摸直达已验证；设置分类/行 D-pad 已验证，远程页逐项未测）
+- [x] Rail：主机/应用/远程/设置全部可手柄到达；四页内容可用 D-pad 进入
 - [x] AppBar 44dp、ModeBar 28dp、rail 64dp 不裁切
 - [x] 640×480 无横向滚动
 - [ ] 538×469 无裁切；主机列表单列、应用网格 2 列（无 Thor）
 - [x] 焦点环外扩不裁切（rail、主机行、设置分类、设置行）
-- [ ] overlay 焦点陷阱/恢复
+- [~] overlay 焦点：手柄打开的弹层均落在首控件并可返回；触摸打开后再用手柄的初始焦点仍需实体手指复测
 - [x] 首屏只有一个焦点环
-- [ ] 所有关键操作可纯手柄完成（主机/应用/设置已接真实数据；远程启停仍未接）
+- [~] 所有关键操作可纯手柄完成：主机/应用/远程/设置及控制台预览已通；真实串流内的工具/确认仍待会话验收
 - [x] 触摸一次点击直接生效
 
 ### M2b-1 真实主机（2026-11-20）
@@ -199,7 +199,23 @@ export BOTTOM_DISPLAY_ID=<下屏 SurfaceFlinger unique id>
 - [ ] 设置页 538×469 / 字号放大
 - [ ] EasyTier 运行状态与下屏启停（M4）
 
-> 单元测试：2026-11-20 M2b-3 `:app:testNonRootDebugUnitTest` 通过；此前 `DualSenseBluetoothHapticsPathTest.sequenceGapPreservesPartialPacketAndFilterHistory` 的时序 flaky 本轮未复现，后续仍按偶发处理。
+> 单元测试：2026-11-20 M2b-3 `:app:testNonRootDebugUnitTest` 通过；`DualSenseBluetoothHapticsPathTest.sequenceGapPreservesPartialPacketAndFilterHistory` 的时序 flaky 已在 2026-12-01 通过注入测试专用 `maxAgeNs` 消除队列陈旧帧竞争。
+
+### M2b-4 全页面手柄审计（2026-12-01）
+
+纯手柄路径（不触摸、不启动串流）逐页验证：
+
+- [x] 主机：rail → 筛选 → 主机卡 → 启动/应用列表/主机操作；主机操作可滚动到删除主机
+- [x] 应用：分类 chips、网格、详情、应用操作弹层（只移动焦点，未启动应用）
+- [x] 远程：EasyTier 启停/编辑/二维码/高级、手动地址弹层（打开后 B 返回）
+- [x] 设置：7 个分类、内容行、选择弹层（帧率 30/60/90/120 可移动、B 关闭后回到原行）
+- [x] 设置子页返回按钮、诊断页校准操作位于实时轴值之前，无需滚动即可到达
+- [x] 主机删除确认：默认焦点在“取消”，B/A 均不会误删
+- [x] 控制台预览：状态页 tab → 工具 → 触摸板/键盘页签/键位网格可到达（无真实会话）
+- [x] EasyTier 高级 flags：12 个焦点位（9 开关 + 默认值/取消/保存）可用 D-pad 移动
+- [~] 弹层关闭后焦点偶尔回到主导航 rail，而不是触发它的行；功能可用但位置不精确
+- [ ] 触摸打开弹层后立即用手柄：本轮 ADB 触摸注入未能复现，需实体手指复测
+- [ ] 真实串流内的控制台工具/二次确认仍需会话中验收（本轮未启动串流）
 
 ### UI v0.3 代码交付（2026-11-20，未真机）
 
@@ -338,7 +354,7 @@ Phase C：
 
 - [ ] PIN 配对
 - [ ] QR（有摄像头）
-- [ ] EasyTier Android `.1` + PC `.2`
+- [x] EasyTier 虚拟网络：手机 `.2/24` 与 PC `.1` 互通（2026-12-01，双向 ping 3/3，主机发现/配对/应用列表通过）
 - [ ] Foundation 识别 `mesh: easytier`
 - [ ] 手动虚拟 IP 添加
 - [ ] 错误密钥/错误网络名/PC 离线文案

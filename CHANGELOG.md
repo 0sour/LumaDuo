@@ -6,6 +6,17 @@ All notable changes to LumaDuo are recorded here.
 
 ### Fixed
 
+- Controller-only shell audit on the RP Duo now passes for the host rail, filters,
+  host card and actions, apps, remote page, settings categories/subpages/diagnostics,
+  the EasyTier advanced grid, the stream-console preview tabs/toolkit, the settings
+  choice overlay, the manual-address overlay and the host-delete confirmation. The
+  EasyTier advanced sheet and host-actions sheet now own explicit focus grids instead
+  of leaving focus on the page behind the scrim; settings subpages focus their Back
+  control, plain overlays focus their first control, and the diagnostics calibration
+  actions moved above the live axis list so they are reachable without scrolling.
+- The DualSense Bluetooth PCM test no longer depends on scheduler timing: the sink
+  accepts a test-only `maxAgeNs`, so the sequence-gap test cannot drop its packets as
+  stale when the full unit-test suite is under load.
 - The full `nonRoot` and `root` debug variants build again: their flavor
   manifests now declare `tools:replace="android:label"`, because the main
   manifest sets `@string/app_label` and the merger rejected the duplicate
