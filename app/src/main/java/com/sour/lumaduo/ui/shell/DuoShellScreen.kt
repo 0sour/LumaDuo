@@ -31,6 +31,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import com.sour.lumaduo.BuildConfig
 import com.sour.lumaduo.R
 import com.sour.lumaduo.duo.DuoHostRepository
@@ -594,6 +601,7 @@ fun DuoShellScreen(
                 ?: target.localAddress?.address
                 ?: target.manualAddress?.address
                 ?: "—"
+            val netFocus = rememberOverlayInitialFocus()
             DuoOverlay(
                 onDismiss = { if (!netTestRunning) netTestHost = null },
                 width = 380.dp,
@@ -643,6 +651,7 @@ fun DuoShellScreen(
                             if (netTestRunning) "测试中…" else "重新测试",
                             onClick = { netTestNonce++ },
                             enabled = !netTestRunning,
+                            focusRequester = netFocus,
                             modifier = Modifier.weight(1f),
                         )
                         DuoTextButton(
@@ -693,11 +702,13 @@ fun DuoShellScreen(
         }
 
         confirm?.let { request ->
+            val confirmFocus = rememberOverlayInitialFocus()
             DuoOverlay(onDismiss = { confirm = null }) {
                 DuoConfirmPanel(
                     title = request.title,
                     body = request.body,
                     confirmLabel = request.confirmLabel,
+                    cancelFocus = confirmFocus,
                     onCancel = { confirm = null },
                     onConfirm = {
                         request.onConfirm()
@@ -764,6 +775,7 @@ private fun PairOverlay(
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val cancelFocus = rememberOverlayInitialFocus()
     DuoOverlay(onDismiss = onCancel, width = 420.dp) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -802,7 +814,12 @@ private fun PairOverlay(
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DuoTextButton("取消", onClick = onCancel, modifier = Modifier.weight(1f))
+                DuoTextButton(
+                    "取消",
+                    onClick = onCancel,
+                    focusRequester = cancelFocus,
+                    modifier = Modifier.weight(1f),
+                )
                 DuoTextButton(
                     "重试",
                     onClick = onRetry,
@@ -822,6 +839,7 @@ private fun AddressOverlay(
     onSelect: (ComputerDetails.AddressTuple) -> Unit,
 ) {
     val context = LocalContext.current
+    val firstFocus = rememberOverlayInitialFocus()
     DuoOverlay(onDismiss = onDismiss, width = 420.dp) {
         Column {
             Text("选择连接地址", style = LumaType.titleM, color = LumaColors.Text)
@@ -831,10 +849,11 @@ private fun AddressOverlay(
                 color = LumaColors.Tertiary,
             )
             Spacer(Modifier.height(8.dp))
-            host.availableAddresses.forEach { address ->
+            host.availableAddresses.forEachIndexed { index, address ->
                 val current = address == host.activeAddress
                 DuoSettingRow(
                     title = address.toString(),
+                    focusRequester = if (index == 0) firstFocus else null,
                     value = if (current) "当前" else host.getAddressTypeDescription(context, address),
                     detail = if (current) "串流和应用列表使用此地址" else null,
                     isSubpage = true,
@@ -847,14 +866,94 @@ private fun AddressOverlay(
     }
 }
 
+private data class HostMenuRow(
+    val title: String,
+    val value: String = "",
+    val detail: String? = null,
+    val action: DuoHostAction? = null,
+    val button: Boolean = false,
+    val danger: Boolean = false,
+)
+
 @Composable
 private fun HostMoreOverlay(
     host: ComputerDetails,
     onDismiss: () -> Unit,
     onAction: (DuoHostAction) -> Unit,
 ) {
+    val rows = buildList {
+        add(
+            HostMenuRow(
+                "恢复上次会话",
+                "运行中",
+                "继续任意在线主机的运行中应用",
+                DuoHostAction.RESTORE,
+            ),
+        )
+        add(HostMenuRow("唤醒主机", "WOL", "离线且已记录 MAC 时可用", DuoHostAction.WAKE))
+        if (host.pairState == PairingManager.PairState.PAIRED) {
+            add(HostMenuRow("重新配对", "证书", "重新输入主机 PIN", DuoHostAction.PAIR))
+        }
+        add(HostMenuRow("网络测试", "端口 / 延迟", action = DuoHostAction.NETWORK_TEST))
+        add(HostMenuRow("休眠主机", "确认", action = DuoHostAction.SLEEP))
+        add(HostMenuRow("退出主机应用", "确认", action = DuoHostAction.QUIT))
+        add(HostMenuRow("打开 Sunshine WebUI", "浏览器", action = DuoHostAction.WEBUI))
+        add(
+            HostMenuRow(
+                "IPv6",
+                if (host.ipv6Disabled) "已禁用" else "已启用",
+                action = DuoHostAction.IPV6,
+            ),
+        )
+        add(HostMenuRow("删除主机", action = DuoHostAction.DELETE, button = true, danger = true))
+        add(HostMenuRow("关闭", button = true))
+    }
+    val focusers = remember(rows.size) { List(rows.size) { FocusRequester() } }
+    var selection by remember(rows.size) { mutableStateOf(0) }
+
+    fun move(delta: Int) {
+        selection = (selection + delta).coerceIn(0, focusers.lastIndex)
+        runCatching { focusers[selection].requestFocus() }
+    }
+
+    fun activate(index: Int) {
+        val action = rows[index].action
+        if (action == null) onDismiss() else onAction(action)
+    }
+
+    LaunchedEffect(rows.size) {
+        delay(120)
+        runCatching { focusers[0].requestFocus() }
+        // Touch-opened overlays can receive a late focus event from the trigger.
+        delay(180)
+        runCatching { focusers[0].requestFocus() }
+    }
+
     DuoOverlay(onDismiss = onDismiss, width = 400.dp) {
-        Column {
+        Column(
+            Modifier.onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionUp -> {
+                        move(-1)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        move(1)
+                        true
+                    }
+                    DuoKeys.Confirm, Key.DirectionCenter, Key.Enter -> {
+                        activate(selection)
+                        true
+                    }
+                    DuoKeys.Back -> {
+                        onDismiss()
+                        true
+                    }
+                    else -> false
+                }
+            },
+        ) {
             Text(host.name ?: "主机操作", style = LumaType.titleM, color = LumaColors.Text)
             Text(
                 "${host.activeAddress?.address ?: "—"} · ${if (host.pairState == PairingManager.PairState.PAIRED) "已配对" else "未配对"}",
@@ -862,39 +961,27 @@ private fun HostMoreOverlay(
                 color = LumaColors.Tertiary,
             )
             Spacer(Modifier.height(8.dp))
-            DuoSettingRow("恢复上次会话", "运行中", detail = "继续任意在线主机的运行中应用", onActivate = {
-                onAction(DuoHostAction.RESTORE)
-            })
-            DuoSettingRow("唤醒主机", "WOL", detail = "离线且已记录 MAC 时可用", onActivate = {
-                onAction(DuoHostAction.WAKE)
-            })
-            if (host.pairState == PairingManager.PairState.PAIRED) {
-                DuoSettingRow("重新配对", "证书", detail = "重新输入主机 PIN", onActivate = {
-                    onAction(DuoHostAction.PAIR)
-                })
+            rows.forEachIndexed { index, row ->
+                if (row.button) {
+                    Spacer(Modifier.height(6.dp))
+                    DuoTextButton(
+                        row.title,
+                        onClick = { activate(index) },
+                        focusRequester = focusers[index],
+                        danger = row.danger,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    DuoSettingRow(
+                        title = row.title,
+                        value = row.value,
+                        detail = row.detail,
+                        focusRequester = focusers[index],
+                        onFocused = { if (it) selection = index },
+                        onActivate = { activate(index) },
+                    )
+                }
             }
-            DuoSettingRow("网络测试", "端口 / 延迟", onActivate = {
-                onAction(DuoHostAction.NETWORK_TEST)
-            })
-            DuoSettingRow("休眠主机", "确认", onActivate = { onAction(DuoHostAction.SLEEP) })
-            DuoSettingRow("退出主机应用", "确认", onActivate = { onAction(DuoHostAction.QUIT) })
-            DuoSettingRow("打开 Sunshine WebUI", "浏览器", onActivate = {
-                onAction(DuoHostAction.WEBUI)
-            })
-            DuoSettingRow(
-                "IPv6",
-                if (host.ipv6Disabled) "已禁用" else "已启用",
-                onActivate = { onAction(DuoHostAction.IPV6) },
-            )
-            Spacer(Modifier.height(6.dp))
-            DuoTextButton(
-                "删除主机",
-                onClick = { onAction(DuoHostAction.DELETE) },
-                danger = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(6.dp))
-            DuoTextButton("关闭", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -908,6 +995,7 @@ private fun AppActionsOverlay(
     onDismiss: () -> Unit,
     onAction: (DuoAppAction) -> Unit,
 ) {
+    val firstFocus = rememberOverlayInitialFocus()
     DuoOverlay(onDismiss = onDismiss, width = 400.dp) {
         Column {
             Text(app.appName, style = LumaType.titleM, color = LumaColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -931,6 +1019,7 @@ private fun AppActionsOverlay(
             DuoSettingRow(
                 if (running) "继续串流" else "启动",
                 "B",
+                focusRequester = firstFocus,
                 onActivate = { onAction(DuoAppAction.LAUNCH) },
             )
             DuoSettingRow(

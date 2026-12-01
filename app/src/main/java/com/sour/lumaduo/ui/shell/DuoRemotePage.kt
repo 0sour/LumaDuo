@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,9 +33,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,10 +53,12 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.sour.lumaduo.duo.DuoRemoteController
 import com.sour.lumaduo.duo.DuoRemoteRepository
+import com.sour.lumaduo.ui.luma.DuoKeys
 import com.sour.lumaduo.ui.luma.LumaColors
 import com.sour.lumaduo.ui.luma.LumaFocusable
 import com.sour.lumaduo.ui.luma.LumaShapes
 import com.sour.lumaduo.ui.luma.LumaType
+import kotlinx.coroutines.delay
 
 @Composable
 fun DuoRemotePage(
@@ -365,6 +376,7 @@ fun DuoQrOverlay(
 ) {
     val context = LocalContext.current
     val bitmap = remember(content) { runCatching { qrBitmap(content, 640) }.getOrNull() }
+    val firstFocus = rememberOverlayInitialFocus()
     DuoOverlay(onDismiss = onDismiss, width = 420.dp) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Text("PC 配置二维码", style = LumaType.titleM, color = LumaColors.Text)
@@ -393,6 +405,7 @@ fun DuoQrOverlay(
                 DuoTextButton(
                     "复制配置",
                     onClick = { copyToClipboard(context, "LumaDuo EasyTier PC", content) },
+                    focusRequester = firstFocus,
                     modifier = Modifier.weight(1f),
                 )
                 DuoTextButton("关闭", onClick = onDismiss, accent = true, modifier = Modifier.weight(1f))
@@ -408,58 +421,134 @@ fun DuoRemoteAdvanced(
     onDismiss: () -> Unit,
 ) {
     var value by remember(config) { mutableStateOf(config) }
+    var selection by remember { mutableIntStateOf(0) }
+    val focusers = remember { List(12) { FocusRequester() } }
+
+    fun toggle(index: Int) {
+        value = when (index) {
+            0 -> value.copy(useSmoltcp = !value.useSmoltcp)
+            1 -> value.copy(latencyFirst = !value.latencyFirst)
+            2 -> value.copy(disableP2p = !value.disableP2p)
+            3 -> value.copy(privateMode = !value.privateMode)
+            4 -> value.copy(disableIpv6 = !value.disableIpv6)
+            5 -> value.copy(enableKcpProxy = !value.enableKcpProxy)
+            6 -> value.copy(enableQuicProxy = !value.enableQuicProxy)
+            7 -> value.copy(proxyForwardBySystem = !value.proxyForwardBySystem)
+            8 -> value.copy(disableEncryption = !value.disableEncryption)
+            else -> value
+        }
+    }
+
+    fun resetDefaults() {
+        value = value.copy(
+            networkName = "easytier",
+            secret = "",
+            ipv4 = "10.0.0.1",
+            peers = "tcp://public.easytier.top:11010",
+            listeners = "tcp://0.0.0.0:11010\nudp://0.0.0.0:11010\nwg://0.0.0.0:11011",
+            useSmoltcp = false,
+            latencyFirst = false,
+            disableP2p = false,
+            privateMode = false,
+            disableIpv6 = false,
+            enableKcpProxy = false,
+            disableKcpInput = false,
+            enableQuicProxy = false,
+            disableQuicInput = false,
+            proxyForwardBySystem = false,
+            disableEncryption = false,
+            disableUdpHolePunching = false,
+            disableSymHolePunching = false,
+        )
+    }
+
+    fun move(delta: Int) {
+        selection = (selection + delta).coerceIn(0, focusers.lastIndex)
+        runCatching { focusers[selection].requestFocus() }
+    }
+
+    fun activate(index: Int) {
+        when (index) {
+            in 0..8 -> toggle(index)
+            9 -> resetDefaults()
+            10 -> onDismiss()
+            11 -> onSave(value)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { focusers[0].requestFocus() }
+    }
+
     DuoOverlay(onDismiss = onDismiss, width = 460.dp) {
-        Column {
+        Column(
+            Modifier.onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionUp -> {
+                        move(-1)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        move(1)
+                        true
+                    }
+                    DuoKeys.Confirm, Key.DirectionCenter, Key.Enter -> {
+                        activate(selection)
+                        true
+                    }
+                    DuoKeys.Back -> {
+                        onDismiss()
+                        true
+                    }
+                    else -> false
+                }
+            },
+        ) {
             Text("EasyTier 高级 flags", style = LumaType.titleM, color = LumaColors.Text)
             Text("默认关闭；不确定时保持默认。", style = LumaType.micro, color = LumaColors.Tertiary)
             Spacer(Modifier.height(8.dp))
-            AdvancedToggle("smoltcp", value.useSmoltcp) { value = value.copy(useSmoltcp = it) }
-            AdvancedToggle("延迟优先", value.latencyFirst) { value = value.copy(latencyFirst = it) }
-            AdvancedToggle("禁用 P2P", value.disableP2p) { value = value.copy(disableP2p = it) }
-            AdvancedToggle("私有模式", value.privateMode) { value = value.copy(privateMode = it) }
-            AdvancedToggle("禁用 IPv6", value.disableIpv6) { value = value.copy(disableIpv6 = it) }
-            AdvancedToggle("KCP 代理", value.enableKcpProxy) { value = value.copy(enableKcpProxy = it) }
-            AdvancedToggle("QUIC 代理", value.enableQuicProxy) { value = value.copy(enableQuicProxy = it) }
-            AdvancedToggle("系统代理转发", value.proxyForwardBySystem) {
-                value = value.copy(proxyForwardBySystem = it)
-            }
-            AdvancedToggle("禁用加密", value.disableEncryption) {
-                value = value.copy(disableEncryption = it)
+            val toggles = listOf(
+                "smoltcp" to value.useSmoltcp,
+                "延迟优先" to value.latencyFirst,
+                "禁用 P2P" to value.disableP2p,
+                "私有模式" to value.privateMode,
+                "禁用 IPv6" to value.disableIpv6,
+                "KCP 代理" to value.enableKcpProxy,
+                "QUIC 代理" to value.enableQuicProxy,
+                "系统代理转发" to value.proxyForwardBySystem,
+                "禁用加密" to value.disableEncryption,
+            )
+            toggles.forEachIndexed { index, (label, checked) ->
+                AdvancedToggle(
+                    label = label,
+                    checked = checked,
+                    focusRequester = focusers[index],
+                    onFocused = { selection = index },
+                    onToggle = { toggle(index) },
+                )
             }
             Spacer(Modifier.height(8.dp))
             DuoTextButton(
                 "填入默认值（保存后生效）",
-                onClick = {
-                    value = value.copy(
-                        networkName = "easytier",
-                        secret = "",
-                        ipv4 = "10.0.0.1",
-                        peers = "tcp://public.easytier.top:11010",
-                        listeners = "tcp://0.0.0.0:11010\nudp://0.0.0.0:11010\nwg://0.0.0.0:11011",
-                        useSmoltcp = false,
-                        latencyFirst = false,
-                        disableP2p = false,
-                        privateMode = false,
-                        disableIpv6 = false,
-                        enableKcpProxy = false,
-                        disableKcpInput = false,
-                        enableQuicProxy = false,
-                        disableQuicInput = false,
-                        proxyForwardBySystem = false,
-                        disableEncryption = false,
-                        disableUdpHolePunching = false,
-                        disableSymHolePunching = false,
-                    )
-                },
+                onClick = ::resetDefaults,
+                focusRequester = focusers[9],
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DuoTextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
+                DuoTextButton(
+                    "取消",
+                    onClick = onDismiss,
+                    focusRequester = focusers[10],
+                    modifier = Modifier.weight(1f),
+                )
                 DuoTextButton(
                     "保存",
                     onClick = { onSave(value) },
                     accent = true,
+                    focusRequester = focusers[11],
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -468,13 +557,21 @@ fun DuoRemoteAdvanced(
 }
 
 @Composable
-private fun AdvancedToggle(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+private fun AdvancedToggle(
+    label: String,
+    checked: Boolean,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    onToggle: () -> Unit,
+) {
     DuoSettingRow(
         title = label,
         value = if (checked) "开" else "关",
         isSwitch = true,
         switchOn = checked,
-        onActivate = { onToggle(!checked) },
+        focusRequester = focusRequester,
+        onFocused = { if (it) onFocused() },
+        onActivate = onToggle,
     )
 }
 

@@ -65,6 +65,7 @@ import com.sour.lumaduo.ui.luma.LumaFocusable
 import com.sour.lumaduo.ui.luma.LumaShapes
 import com.sour.lumaduo.ui.luma.LumaType
 import com.sour.lumaduo.ui.luma.lumaFocusRing
+import kotlinx.coroutines.delay
 
 @Composable
 fun DuoSectionHeader(
@@ -181,6 +182,8 @@ fun DuoSettingRow(
     isSubpage: Boolean = false,
     enabled: Boolean = true,
     requiresReconnect: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    onFocused: ((Boolean) -> Unit)? = null,
     onActivate: (() -> Unit)? = null,
     onAdjust: ((Int) -> Unit)? = null,
 ) {
@@ -188,6 +191,8 @@ fun DuoSettingRow(
     LumaFocusable(
         onClick = { onActivate?.invoke() },
         enabled = clickable,
+        focusRequester = focusRequester,
+        onFocused = onFocused,
         onNavigateKey = { key ->
             if (enabled && onAdjust != null) {
                 when (key) {
@@ -656,6 +661,26 @@ fun DuoControllerButton(
 }
 
 /**
+ * Requests focus on the first control of a plain overlay after it is laid out.
+ * Overlays that own a custom key grid pass onPanelKey instead.
+ */
+@Composable
+fun rememberOverlayInitialFocus(): FocusRequester {
+    val requester = remember { FocusRequester() }
+    val view = LocalView.current
+    LaunchedEffect(Unit) {
+        delay(120)
+        // A touch-opened overlay can leave the presentation window without focus;
+        // request it before moving focus into the overlay.
+        runCatching { view.requestFocus() }
+        runCatching { requester.requestFocus() }
+        delay(250)
+        runCatching { requester.requestFocus() }
+    }
+    return requester
+}
+
+/**
  * In-window modal. We intentionally do not use android.app.Dialog/Popup: the bottom
  * Presentation must keep ownership of its window on display 2.
  */
@@ -739,6 +764,7 @@ fun DuoConfirmPanel(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     danger: Boolean = true,
+    cancelFocus: FocusRequester? = null,
 ) {
     Column {
         Text(title, style = LumaType.titleM, color = LumaColors.Text)
@@ -746,7 +772,12 @@ fun DuoConfirmPanel(
         Text(body, style = LumaType.caption, color = LumaColors.Secondary)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            DuoTextButton("取消", onClick = onCancel, modifier = Modifier.weight(1f))
+            DuoTextButton(
+                "取消",
+                onClick = onCancel,
+                focusRequester = cancelFocus,
+                modifier = Modifier.weight(1f),
+            )
             DuoTextButton(
                 confirmLabel,
                 onClick = onConfirm,

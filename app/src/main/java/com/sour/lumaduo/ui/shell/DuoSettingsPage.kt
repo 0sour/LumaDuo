@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,7 @@ import com.sour.lumaduo.ui.luma.LumaFocusable
 import com.sour.lumaduo.ui.luma.LumaShapes
 import com.sour.lumaduo.ui.luma.LumaType
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private enum class DuoSetCat(
     val label: String,
@@ -107,6 +109,14 @@ fun DuoSettingsPage(
     var version by remember { mutableIntStateOf(0) }
     val category = DuoSetCat.entries[categoryIndex.coerceIn(0, DuoSetCat.entries.lastIndex)]
     val config = repository.sceneConfig()
+    val subpageFocus = remember { FocusRequester() }
+
+    LaunchedEffect(subpage) {
+        if (subpage != null) {
+            delay(120)
+            runCatching { subpageFocus.requestFocus() }
+        }
+    }
 
     LaunchedEffect(category, version, scene, runtime.phase) {
         onTopSettingsChanged(
@@ -273,6 +283,7 @@ fun DuoSettingsPage(
             } else {
                 SubpageHeader(
                     title = subpageTitle(subpage),
+                    backFocus = subpageFocus,
                     onBack = { subpage = null },
                 )
                 Column(
@@ -470,7 +481,7 @@ private fun subpageTitle(id: String?): String = when (id) {
 }
 
 @Composable
-private fun SubpageHeader(title: String, onBack: () -> Unit) {
+private fun SubpageHeader(title: String, backFocus: FocusRequester, onBack: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -481,6 +492,7 @@ private fun SubpageHeader(title: String, onBack: () -> Unit) {
             onClick = onBack,
             modifier = Modifier.width(30.dp).height(26.dp),
             cornerRadius = 6.dp,
+            focusRequester = backFocus,
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -2484,39 +2496,6 @@ private fun ControllerDiagnosticsPage() {
     )
 
     Spacer(Modifier.height(8.dp))
-    if (snapshot.deviceName.isNotBlank()) {
-        Text(
-            "实时 · ${snapshot.deviceName}",
-            style = LumaType.label,
-            color = LumaColors.Accent,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
-        snapshot.axes.entries.sortedBy { it.key }.forEach { (axis, value) ->
-            DuoSettingRow(
-                title = MotionEvent.axisToString(axis),
-                value = String.format(Locale.US, "%.3f", value),
-                enabled = false,
-            )
-        }
-        val keys = snapshot.keys
-        DuoSettingRow(
-            title = "按下按键",
-            value = if (keys.isEmpty()) "—" else keys.joinToString(" ") {
-                KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_")
-            },
-            detail = "仅在按住时显示",
-            enabled = false,
-        )
-    } else {
-        Text(
-            "转动摇杆或按下手柄键后显示实时值。",
-            style = LumaType.caption,
-            color = LumaColors.Secondary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-        )
-    }
-
-    Spacer(Modifier.height(8.dp))
     Text(
         "摇杆校准",
         style = LumaType.label,
@@ -2564,6 +2543,39 @@ private fun ControllerDiagnosticsPage() {
         color = LumaColors.Tertiary,
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
     )
+
+    Spacer(Modifier.height(8.dp))
+    if (snapshot.deviceName.isNotBlank()) {
+        Text(
+            "实时 · ${snapshot.deviceName}",
+            style = LumaType.label,
+            color = LumaColors.Accent,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+        snapshot.axes.entries.sortedBy { it.key }.forEach { (axis, value) ->
+            DuoSettingRow(
+                title = MotionEvent.axisToString(axis),
+                value = String.format(Locale.US, "%.3f", value),
+                enabled = false,
+            )
+        }
+        val keys = snapshot.keys
+        DuoSettingRow(
+            title = "按下按键",
+            value = if (keys.isEmpty()) "—" else keys.joinToString(" ") {
+                KeyEvent.keyCodeToString(it).removePrefix("KEYCODE_")
+            },
+            detail = "仅在按住时显示",
+            enabled = false,
+        )
+    } else {
+        Text(
+            "转动摇杆或按下手柄键后显示实时值。",
+            style = LumaType.caption,
+            color = LumaColors.Secondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
 }
 
 private fun controllerSources(sources: Int): String = buildList {
@@ -2674,14 +2686,16 @@ private fun DuoChoiceOverlay(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
+    val firstFocus = rememberOverlayInitialFocus()
     DuoOverlay(onDismiss = onDismiss, width = 380.dp) {
         Column {
             Text(request.title, style = LumaType.titleM, color = LumaColors.Text)
             Spacer(Modifier.height(8.dp))
-            request.options.forEach { option ->
+            request.options.forEachIndexed { index, option ->
                 DuoSettingRow(
                     title = option.label,
                     value = if (option.value == request.current) "当前" else "",
+                    focusRequester = if (index == 0) firstFocus else null,
                     onActivate = { onSelect(option.value) },
                 )
             }
