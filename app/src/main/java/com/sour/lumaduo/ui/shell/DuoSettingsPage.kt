@@ -896,7 +896,7 @@ private fun NetworkParent(
     )
     DuoSettingRow(
         title = "手动添加主机",
-        value = "10.0.0.2",
+        value = remote.hostIp,
         detail = "局域网或 EasyTier 虚拟 IP",
         isSubpage = true,
         onActivate = onAddHost,

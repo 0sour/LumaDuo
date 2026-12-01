@@ -294,6 +294,7 @@ Phase C：
 - [x] 真机应用分类（2026-11-30）：显示全部/游戏/大屏/桌面/工具 chips；选择“工具”后仅 Steam Big Picture，标题“工具”、计数 1
 - [x] 真机快捷方式回退（2026-11-30）：RP Duo 启动器不支持固定快捷方式时，操作后提示“已加入应用长按快捷方式”，`cmd shortcut get-shortcuts` 可见动态快捷方式（id=主机 UUID+AppId，intent 指向 ShortcutTrampoline）
 - [x] 工程回归（2026-11-30 最终）：`testDuoDebugUnitTest` 完整套件通过（`DualSenseBluetoothHapticsPathTest` 并行 flake 单独与重跑均通过）；`lintDuoDebug`、`assembleDuoDebug`、`assembleDuoRelease` 通过；debug 37,384,374 B，release 16,442,440 B（未签名）
+- [x] 真机 EasyTier 隧道（2026-12-01）：内置客户端加入私有 EasyTier 网络（密钥遮罩），手机 `10.x.x.2/24`、主机 `10.x.x.1`；双向 ping 各 3/3，主机显示在线/已配对，4 个应用经隧道加载
 - [x] 真机设置状态标注（2026-11-30）：画面页头部“即时保存”，分辨率/帧率/码率/视频格式/HDR/显示缩放带“重连”，智能码率不带；最小版不显示完整版专用项
 - [x] 真机控制器诊断（2026-11-30）：只列真实摇杆设备（滤掉 pmic_pwrkey 等虚拟键设备）；Xbox 手柄显示 vendor 0x2022/product 0x3002、来源、Xbox 内置样式和 AXIS_X/Y/Z/RZ/HAT 范围；注入 gamepad `DPAD_DOWN` 时实时区显示按键，摇杆轴未到中立位时保存按钮禁用
 - [ ] 真机摇杆校准：实体双摇杆中立位 → 保存中心 → 串流确认死区；重置后恢复未校准

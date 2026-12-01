@@ -164,24 +164,21 @@ class DualSenseBluetoothHapticsPathTest {
             frames.forEach { encode(it, expected::add) }
             finish(expected::add)
         }
-        val writing = CountDownLatch(1)
-        val resume = CountDownLatch(1)
         val played = CountDownLatch(expected.size)
         val actual = Collections.synchronizedList(mutableListOf<ByteArray>())
         val sink = DualSenseBluetoothHapticsSink({ true }, {
-            writing.countDown()
-            check(resume.await(2, TimeUnit.SECONDS))
             actual.add(it.copyOf()); played.countDown(); true
         }, { true })
         try {
             assertTrue(sink.start())
-            frames.take(3).forEach(sink::submit)
-            assertTrue(writing.await(1, TimeUnit.SECONDS))
-            sink.submit(frames.last()) // Missing sequence 3 is not a discontinuity.
-            resume.countDown()
-            assertTrue(played.await(2, TimeUnit.SECONDS))
+            // Feed the whole sequence without blocking the writer: queue backpressure is
+            // covered separately by controlUpdatePrecedesNextPcmWhenTheAsyncWriterIsBacklogged.
+            // Blocking here made the test depend on how many reports the bounded queue
+            // happened to drop under load.
+            frames.forEach(sink::submit)
+            assertTrue(played.await(5, TimeUnit.SECONDS))
             expected.indices.forEach { assertArrayEquals(expected[it], actual[it]) }
-        } finally { resume.countDown(); stop(sink) }
+        } finally { stop(sink) }
     }
 
     @Test fun legacyRumbleStopRestoresPcmOnTheSharedWriter() {

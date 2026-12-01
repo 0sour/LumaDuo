@@ -66,6 +66,14 @@ All notable changes to LumaDuo are recorded here.
   It does not fabricate packet loss or require root/ICMP.
 - Removed the disabled 更新 and 画中画 rows from Settings instead of leaving
   non-functional placeholders in the minimal edition.
+- EasyTier endpoint addressing is no longer hardcoded to phone .1 / PC .2.
+  The host IP now derives from the configured device address, so a device on
+  `.2` correctly shows and quick-adds the `.1` host, the remote page no longer
+  prints `/24/24`, and peer latency is read from `conns[].stats` instead of a
+  non-existent top-level field.
+- EasyTier real-tunnel validation: with the phone at `10.x.x.2/24` and the PC at
+  `10.x.x.1`, both directions pinged 3/3, the host was discovered online and
+  paired, and the four-app list loaded over the tunnel.
 - Running-app switching is explicit: the app actions sheet marks the app that is
   actually running, labels launch as 继续串流, hides quit rows when nothing is
   running, and launching a different app while another is active asks

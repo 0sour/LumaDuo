@@ -101,7 +101,7 @@ fun DuoRemotePage(
             Column(Modifier.weight(1f)) {
                 Text("手动添加主机", style = LumaType.bodyM, color = LumaColors.Text)
                 Text(
-                    "PC 端 EasyTier 使用 .2",
+                    "主机虚拟 IP · 可与局域网地址不同",
                     style = LumaType.micro,
                     color = LumaColors.Tertiary,
                 )
@@ -119,7 +119,7 @@ fun DuoRemotePage(
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text("10.0.0.2", style = LumaType.bodyM, color = LumaColors.Secondary)
+                    Text(snapshot.hostIp, style = LumaType.bodyM, color = LumaColors.Secondary)
                 }
             }
             Spacer(Modifier.width(6.dp))
@@ -180,11 +180,11 @@ private fun RemoteConfigCard(
         Spacer(Modifier.height(7.dp))
         RemoteLine("网络名", snapshot.networkName)
         RemoteLine("网络密钥", if (snapshot.hasSecret) "••••••••••••" else "未设置")
-        RemoteLine("本机虚拟 IP", "${runtime.virtualIp ?: snapshot.ipv4}/24")
+        RemoteLine("本机虚拟 IP", runtime.virtualIp ?: "${snapshot.ipv4}/24")
         RemoteLine("Peer", snapshot.peers.firstOrNull()?.let {
             if (snapshot.peers.size > 1) "$it +${snapshot.peers.size - 1}" else it
         } ?: "—")
-        RemoteLine("PC 虚拟 IP", "10.0.0.2/24")
+        RemoteLine("主机虚拟 IP", snapshot.hostIp)
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             DuoTextButton(

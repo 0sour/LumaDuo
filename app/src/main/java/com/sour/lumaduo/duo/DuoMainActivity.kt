@@ -942,7 +942,7 @@ private fun TopCopy(
         DuoDestination.REMOTE -> {
             eyebrow = "虚拟网络"
             title = context.remoteName ?: "EasyTier"
-            subtitle = "PC 端使用 10.0.0.2/24"
+            subtitle = "主机虚拟 IP ${context.remoteHostIp ?: "—"}"
             tags = buildList {
                 add(
                     (if (context.remoteConnected) "已连接" else "未启动") to
@@ -1150,7 +1150,7 @@ private fun TopVisual(
                 }
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    text = "${context.remoteIp ?: "10.0.0.1"}/24 ↔ 10.0.0.2/24",
+                    text = "${context.remoteIp ?: "10.0.0.1"}/24 ↔ ${context.remoteHostIp ?: "10.0.0.2"}/24",
                     style = LumaType.caption.copy(fontFamily = FontFamily.Monospace),
                     color = LumaColors.Secondary,
                 )

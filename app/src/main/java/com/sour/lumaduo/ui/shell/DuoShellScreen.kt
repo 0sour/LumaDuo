@@ -71,6 +71,7 @@ data class DuoTopContext(
     val settingsRows: List<String> = emptyList(),
     val remoteName: String? = null,
     val remoteIp: String? = null,
+    val remoteHostIp: String? = null,
     val remoteConnected: Boolean = false,
     val remotePeers: Int = 0,
 )
@@ -286,7 +287,8 @@ fun DuoShellScreen(
         settingsDescription = settingsTop.description.takeIf { destination == DuoDestination.SETTINGS },
         settingsRows = settingsTop.rows.takeIf { destination == DuoDestination.SETTINGS } ?: emptyList(),
         remoteName = remote.networkName.takeIf { destination == DuoDestination.REMOTE },
-        remoteIp = (runtime.virtualIp ?: remote.ipv4).takeIf { destination == DuoDestination.REMOTE },
+        remoteIp = (runtime.virtualIp?.substringBefore('/') ?: remote.ipv4).takeIf { destination == DuoDestination.REMOTE },
+        remoteHostIp = remote.hostIp.takeIf { destination == DuoDestination.REMOTE },
         remoteConnected = runtime.phase == DuoRemoteController.Phase.CONNECTED,
         remotePeers = runtime.peers,
     )
@@ -498,7 +500,7 @@ fun DuoShellScreen(
                     onCopyPcConfig = host::copyPcConfig,
                     onShowQr = { qrContent = host.pcConfig() },
                     onAddManualHost = {
-                        addAddress = "10.0.0.2"
+                        addAddress = remote.hostIp
                         addPort = "47989"
                         addError = null
                         addOpen = true
@@ -516,7 +518,7 @@ fun DuoShellScreen(
                     onOpenNotices = host::openNotices,
                     onOpenHelp = host::openHelp,
                     onAddHost = {
-                        addAddress = "10.0.0.2"
+                        addAddress = remote.hostIp
                         addPort = "47989"
                         addError = null
                         addOpen = true

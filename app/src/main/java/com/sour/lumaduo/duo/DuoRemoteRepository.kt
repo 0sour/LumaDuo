@@ -22,6 +22,7 @@ class DuoRemoteRepository(context: Context) {
         val peers: List<String>,
         val listeners: List<String>,
         val usesDefaultTemplate: Boolean,
+        val hostIp: String = EasyTierAddressing.hostIp(ipv4),
     )
 
     data class Config(
@@ -47,15 +48,17 @@ class DuoRemoteRepository(context: Context) {
 
     fun read(): Snapshot {
         val config = readConfig()
+        val deviceIpv4 = EasyTierAddressing.deviceIpOrFallback(config.ipv4)
         return Snapshot(
             networkName = config.networkName.ifBlank { "easytier" },
-            ipv4 = config.ipv4.ifBlank { "10.0.0.1" },
+            ipv4 = deviceIpv4,
             hasSecret = config.secret.isNotEmpty(),
             peers = lines(config.peers),
             listeners = lines(config.listeners.replace(',', '\n')),
             usesDefaultTemplate = config.secret.isEmpty() &&
                 config.networkName == "easytier" &&
                 lines(config.peers) == listOf("tcp://public.easytier.top:11010"),
+            hostIp = EasyTierAddressing.hostIp(deviceIpv4),
         )
     }
 
@@ -91,7 +94,7 @@ class DuoRemoteRepository(context: Context) {
 
     fun buildPcConfig(): String {
         val config = readConfig()
-        return toToml(config.copy(ipv4 = "10.0.0.2"))
+        return toToml(config.copy(ipv4 = EasyTierAddressing.hostIp(config.ipv4)))
     }
 
     private fun toToml(config: Config): String = EasyTierTomlCodec.build(

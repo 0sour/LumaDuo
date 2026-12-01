@@ -146,8 +146,26 @@ class DuoRemoteController(
                 "${ipFromInt(addr)}/$length"
             }
             val peers = instance.optJSONArray("peers")
-            val latency = peers?.optJSONObject(0)?.optLong("latency_us", 0L)
-                ?.takeIf { it > 0 }?.div(1000)?.toInt()
+            // Network info nests latency under peers[].conns[].stats; the relay often
+            // reports 0, so take the lowest real measurement across every connection.
+            val latency = peers?.let { array ->
+                (0 until array.length()).asSequence()
+                    .mapNotNull { index ->
+                        val conns = array.optJSONObject(index)?.optJSONArray("conns")
+                            ?: return@mapNotNull null
+                        (0 until conns.length()).asSequence()
+                            .mapNotNull { connIndex ->
+                                conns.optJSONObject(connIndex)
+                                    ?.optJSONObject("stats")
+                                    ?.optLong("latency_us", 0L)
+                                    ?.takeIf { it > 0L }
+                            }
+                            .minOrNull()
+                    }
+                    .minOrNull()
+                    ?.div(1000)
+                    ?.toInt()
+            }
             State(
                 phase = Phase.CONNECTED,
                 virtualIp = virtualIp,
