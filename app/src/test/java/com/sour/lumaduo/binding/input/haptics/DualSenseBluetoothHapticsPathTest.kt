@@ -168,7 +168,7 @@ class DualSenseBluetoothHapticsPathTest {
         val actual = Collections.synchronizedList(mutableListOf<ByteArray>())
         val sink = DualSenseBluetoothHapticsSink({ true }, {
             actual.add(it.copyOf()); played.countDown(); true
-        }, { true })
+        }, { true }, maxAgeNs = Long.MAX_VALUE)
         try {
             assertTrue(sink.start())
             // Feed the whole sequence without blocking the writer: queue backpressure is

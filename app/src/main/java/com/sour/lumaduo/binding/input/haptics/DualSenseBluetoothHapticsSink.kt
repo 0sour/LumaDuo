@@ -12,7 +12,9 @@ internal class DualSenseBluetoothHapticsSink(
     private val pause: () -> Boolean,
     private val onFailure: () -> Unit = {},
     private val control: (Ds5HapticsState) -> Unit = {},
-    private val release: () -> Boolean = pause
+    private val release: () -> Boolean = pause,
+    // Test seam: production drops stale audio so a delayed pump cannot replay old haptics.
+    private val maxAgeNs: Long = MAX_AGE_NS,
 ) : DualSenseNativeHapticsSink {
     private data class Packet(val samples: ByteArray, val receivedAt: Long)
     private val lock = Any()
@@ -109,7 +111,7 @@ internal class DualSenseBluetoothHapticsSink(
                     if (encoder.hasPendingSamples && now - lastInput >= FLUSH_NS) {
                         encoder.finish { enqueue(it, lastInput) }
                     }
-                    while (queue.isNotEmpty() && now - queue.first().receivedAt > MAX_AGE_NS) {
+                    while (queue.isNotEmpty() && now - queue.first().receivedAt > maxAgeNs) {
                         queue.removeFirst(); dropped++
                     }
                     queue.removeFirstOrNull()?.samples ?: if (playing && !ended &&
